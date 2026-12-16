@@ -30,6 +30,8 @@ export type Cluster = {
   suggestedOmit: boolean;
 };
 export type Inventory = {
+  viewer?: import("./CadViewer").Preview;
+  viewerError?: string;
   entries: Entry[];
   clusters: Cluster[];
   groups: { layer: string; type: string; count: number }[];
@@ -45,8 +47,8 @@ export type Inventory = {
   qgisSymbols: { block: string; count: number; size: number }[];
   duplicates: { sameLayer: number; crossLayer: number };
   crs: {
-    source: "gk4" | "utm" | null;
-    direction: "gk4-utm" | "utm-gk4" | null;
+    source: string | null;
+    direction: string | null;
     mode: "detected" | "manual" | "unknown";
     counts: { gk4: number; utm: number; other: number };
     mixed: boolean;

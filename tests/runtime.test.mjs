@@ -36,6 +36,10 @@ test(
       "/home/pyodide/preflight.py",
       await readFile(new URL("../public/preflight.py", import.meta.url)),
     );
+    py.FS.writeFile(
+      "/home/catalog.json",
+      await readFile(new URL("../catalog.json", import.meta.url)),
+    );
     py.runPython(
       await readFile(new URL("../public/engine.py", import.meta.url), "utf8"),
     );

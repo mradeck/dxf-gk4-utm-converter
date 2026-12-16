@@ -1,3 +1,4 @@
+import { systems, fileDirection } from "./crs";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -7,16 +8,14 @@ import {
   FileCode2,
   FileSearch,
   Layers,
-  Map as MapIcon,
   ShieldCheck,
   Upload,
   X,
   TriangleAlert,
   ExternalLink,
-  Crosshair,
   LoaderCircle,
 } from "lucide-react";
-import L from "leaflet";
+import { CadViewer, type Preview } from "./CadViewer";
 import "@fontsource-variable/inter";
 import "leaflet/dist/leaflet.css";
 import "./style.css";
@@ -46,7 +45,7 @@ import {
 } from "./selection";
 
 type Issue = { type: string; handle: string; layer: string; message: string };
-type Report = {
+type Report = Preview & {
   version: string;
   direction: Direction;
   counts: Record<string, number>;
@@ -62,26 +61,14 @@ type Report = {
   selectedOmissions: number;
   outputEntities: number;
   evaluations: number;
-  preview: number[][][];
-  geographicPreview: number[][][];
-  previewMeta: (Issue & { color: string | null })[];
-  previewLimited: boolean;
   sourceBounds: number[] | null;
   targetBounds: number[] | null;
   geographicBounds?: [number[], number[]];
-  grid: { from: string; to: string; subgrids: number; sha256: string };
+  grid: null | { from: string; to: string; subgrids: number; sha256: string };
   samples: { source: number[]; target: number[] }[];
 };
-type Direction = "gk4-utm" | "utm-gk4";
-const SYSTEMS = {
-  gk4: { name: "DHDN / GK Zone 4", epsg: "EPSG:31468", axes: "GK4 X / Y" },
-  utm: {
-    name: "ETRS89 / UTM Zone 32N",
-    epsg: "EPSG:25832",
-    axes: "UTM32 E / N",
-  },
-};
-const VERSION = "26.19.1";
+type Direction = string;
+const VERSION = "26.20.1";
 const authority =
   "https://www.ldbv.bayern.de/vermessung/utm_umstellung/trans_geofach.html";
 const dict = {
@@ -89,11 +76,11 @@ const dict = {
     subtitle: "Koordinaten für CAD-Pläne",
     chip: "DXF bleibt lokal · OSM-Karte online",
     goodToKnow: "Gut zu wissen",
-    eyebrow: "GK4 ⇄ UTM32 · LOKAL IM BROWSER",
+    eyebrow: "GK · UTM · DB_REF · LOKAL IM BROWSER",
     title: "Neue Koordinaten.",
     title2: "Dein Plan bleibt deiner.",
     intro:
-      "DXF-Dateien analysieren und zwischen Gauß-Krüger (GK4) und ETRS89 / UTM32 transformieren – die Richtung wird aus den Koordinaten erkannt. Mit nachvollziehbarer Gittertransformation und Prüfprotokoll.",
+      "DXF prüfen, bereinigen und zwischen deutschen Koordinatensystemen umrechnen. Quelle und Ziel in Schritt 02 wählen.",
     source: "Ausgangssystem",
     target: "Zielsystem",
     local: "Kein Datei-Upload",
@@ -139,11 +126,6 @@ const dict = {
     processing: "Geometrien prüfen und transformieren …",
     initialLoad:
       "Beim ersten Start werden Bibliotheken vom CDN geladen. Deine DXF- und Gitterdateien verlassen den Browser nicht.",
-    preview: "Planvorschau",
-    map: "DXF auf Karte",
-    empty: "Hier bekommt dein Plan neue Koordinaten.",
-    emptyHint: "Wähle eine DXF-Datei oder starte mit dem Beispielplan.",
-    viewHint: "Zielsystem · vereinfachte Vorschau · nicht maßstäblich",
     notice: "Das richtige Gitter entscheidet über die Genauigkeit.",
     betaNotice:
       "BeTA2007 ist für Geotopographie gedacht: Dezimeterbereich, keine zugesicherte Katastergenauigkeit.",
@@ -160,8 +142,7 @@ const dict = {
     duplicatesRemoved: "Objekt-Duplikate entfernt",
     report: "Prüfprotokoll",
     download: "DXF herunterladen",
-    noCrs:
-      "Weder GK4- noch UTM32-Koordinaten erkannt. Bitte in Schritt 02 die Richtung wählen oder die Datei prüfen.",
+    noCrs: "Bitte in Schritt 02 das Quellsystem wählen.",
     summary: "Ergebnis prüfen & herunterladen",
     changes: "Was sich beim Export ändert",
     technical: "Technische Prüfmeldungen",
@@ -171,19 +152,14 @@ const dict = {
     imprint: "Impressum",
     made: "Ein Werkzeug von Michael Radeck",
     privacy: "Lokal verarbeitet. Keine Analyse-Tracker.",
-    mapConsent: "OSM-Hintergrund anzeigen",
-    transparency: "Transparenz",
-    mapPrivacy:
-      "Die Hintergrundkarte lädt OpenStreetMap-Kacheln aus dem Internet. Dabei werden IP-Adresse und Kartenausschnitt, also die ungefähre Lage des Plans, an den Kartenanbieter übermittelt. Die DXF selbst verlässt den Browser nicht. Ausschalten verhindert weitere Abrufe.",
-    noMap: "Noch keine gültige Ausdehnung vorhanden.",
     methodHelp:
       "EPSG beschreibt das Koordinatensystem, nicht das konkrete Transformationsverfahren. NTv2 enthält ortsabhängige Verschiebungen zwischen DHDN und ETRS89. Objekte außerhalb der Gitterabdeckung werden ausgelassen und im Protokoll aufgeführt. UTM → GK4 nutzt dasselbe Gitter in Gegenrichtung. Es gibt keinen stillen Ersatz durch eine ungenauere Methode.",
     toleranceHelp:
       "Bögen, Kreise, Splines und Polylinien werden als 3D-Polylinien exportiert. Die Einstellung steuert die Segmentierung (Standard 5 mm); sie ist keine Aussage zur absoluten Lagegenauigkeit. Geraden werden bei Bedarf zusätzlich unterteilt. Flächen und Netze behalten ihre Topologie; ihre Innenflächen werden nicht verdichtet.",
     fileHelp:
-      "Erwartet werden vollständige Koordinaten in Metern: GK4 mit X = Rechtswert (etwa 4,5 Millionen, führende Zonenziffer 4) oder UTM32 ohne Zonenziffer (X = Ostwert etwa 0,2–1 Million), jeweils Y = Hochwert. Die Richtung wird wie im Geodata Inspector aus den Wertebereichen erkannt, DXF enthält meist keine CRS-Angabe. Keine vertauschten Achsen, lokalen Baukoordinaten, Millimeter oder DWG. Die Analyse startet direkt nach dem Laden.",
+      "Vollständige Meterkoordinaten mit X als Ostwert und Y als Nordwert. Lokale Systeme vorab georeferenzieren.",
     crsHelp:
-      "GK4: DHDN / Bessel, Mittelmeridian 12°, 3°-Streifen. UTM32: ETRS89 / GRS80, Mittelmeridian 9°, 6°-Zone. UTM-Ausgabe ohne vorangestellte Zonenziffer 32, GK4-Ausgabe mit Zonenziffer 4. Z-Werte werden weder in der Höhe noch im Höhenbezug geändert.",
+      "UTM mit oder ohne Zonenpräfix auswählen. DB_REF explizit wählen. Keine Höhenumrechnung.",
     limits:
       "Unterstützt: Punkte, Linien, 2D-/3D-Polylinien, Bögen, Kreise, Ellipsen, Splines, Texte, ebene Schraffuren, 3D-Flächen/Netze, gleichmäßig skalierte Blöcke sowie darstellbare Bemaßungen/Multileader. Nicht sicher übertragbare Objekte werden protokolliert und nach Bestätigung ausgelassen, etwa XREF, Proxy-/ACIS-Objekte, breite Polylinien, XCLIP und gespiegelte/ungleichmäßig skalierte Blöcke. Ein betroffener Block wird vollständig ausgelassen. Falsche Einheiten, ungültige Gitter, unlesbare Dateien oder fehlerhafte/leere Ausgaben bleiben gesperrt. Keine DWG-Dateien.",
     modelHelp:
@@ -215,11 +191,11 @@ const dict = {
     subtitle: "Coordinates for CAD drawings",
     chip: "DXF stays local · OSM map online",
     goodToKnow: "Good to know",
-    eyebrow: "GK4 ⇄ UTM32 · IN YOUR BROWSER",
+    eyebrow: "GK · UTM · DB_REF · IN YOUR BROWSER",
     title: "New coordinates.",
     title2: "Your drawing stays yours.",
     intro:
-      "Analyze DXF files and transform between Gauss–Krüger (GK4) and ETRS89 / UTM32 – the direction is detected from the coordinates. With an explicit grid transformation and an inspection report.",
+      "Inspect and clean DXF files and transform between German coordinate systems. Choose source and target in step 02.",
     source: "Source system",
     target: "Target system",
     local: "No file upload",
@@ -263,11 +239,6 @@ const dict = {
     processing: "Checking and transforming geometry …",
     initialLoad:
       "The first run loads libraries from a CDN. Your DXF and grid files never leave your browser.",
-    preview: "Drawing preview",
-    map: "DXF on map",
-    empty: "A new coordinate system for your drawing.",
-    emptyHint: "Choose a DXF file or try the sample drawing.",
-    viewHint: "Target system · simplified preview · not to scale",
     notice: "The right grid determines accuracy.",
     betaNotice:
       "BeTA2007 targets geotopographic data: decimetre-level accuracy, not assured cadastral accuracy.",
@@ -284,8 +255,7 @@ const dict = {
     duplicatesRemoved: "Object duplicates removed",
     report: "Inspection report",
     download: "Download DXF",
-    noCrs:
-      "Neither GK4 nor UTM32 coordinates detected. Choose the direction in step 02 or check the file.",
+    noCrs: "Select a source CRS in step 02.",
     summary: "Check result & download",
     changes: "What changes during export",
     technical: "Technical inspection messages",
@@ -295,19 +265,14 @@ const dict = {
     imprint: "Legal notice",
     made: "A tool by Michael Radeck",
     privacy: "Locally processed. No analytics trackers.",
-    mapConsent: "Show OSM background",
-    transparency: "Transparency",
-    mapPrivacy:
-      "The background map loads OpenStreetMap tiles from the internet, which sends your IP address and the map area, i.e. the approximate location of the drawing, to the tile provider. The DXF itself never leaves the browser. Switching it off stops further requests.",
-    noMap: "No valid extent available yet.",
     methodHelp:
       "EPSG identifies a coordinate system, not the specific transformation operation. NTv2 stores location-dependent shifts between DHDN and ETRS89. Objects outside grid coverage are omitted and listed in the report. UTM → GK4 applies the same grid in reverse. There is no silent fallback to a less accurate method.",
     toleranceHelp:
       "Arcs, circles, splines and polylines are exported as 3D polylines. This setting controls segmentation (default 5 mm), not absolute positional accuracy. Lines are subdivided where needed. Faces and meshes retain their topology; their interiors are not densified.",
     fileHelp:
-      "Full coordinates in metres are required: GK4 with X = easting (about 4.5 million, zone prefix 4) or UTM32 without zone prefix (X = easting about 0.2–1 million), Y = northing in both. As in Geodata Inspector, the direction is detected from the coordinate ranges; DXF rarely stores a CRS. No swapped axes, local site coordinates, millimetres or DWG. Analysis starts right after loading.",
+      "Use metres, X east and Y north. Georeference local coordinates first.",
     crsHelp:
-      "GK4: DHDN / Bessel, central meridian 12°, 3° strip. UTM32: ETRS89 / GRS80, central meridian 9°, 6° zone. UTM output has no leading zone number 32, GK4 output keeps zone prefix 4. Z values and the vertical datum are unchanged.",
+      "UTM mit oder ohne Zonenpräfix auswählen. DB_REF explizit wählen. Keine Höhenumrechnung.",
     limits:
       "Supported: points, lines, 2D/3D polylines, arcs, circles, ellipses, splines, text, horizontal hatches, 3D faces/meshes, uniformly scaled blocks and renderable dimensions/multileaders. Objects that cannot be safely converted are reported and omitted after confirmation, including XREF, proxy/ACIS objects, wide polylines, XCLIP and mirrored/non-uniform blocks. An affected block is omitted entirely. Wrong units, invalid grids, unreadable files and invalid/empty outputs still block export. No DWG files.",
     modelHelp:
@@ -419,128 +384,6 @@ function save(contents: string, name: string, type = "text/plain") {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-// DXF colour as drawn in CAD; null = foreground colour (ACI 7 / white).
-const isLight = (hex: string) =>
-  [1, 3, 5].reduce(
-    (s, i, k) =>
-      s + parseInt(hex.slice(i, i + 2), 16) * [0.299, 0.587, 0.114][k],
-    0,
-  ) > 190;
-function MapView({
-  report,
-  basemap,
-  transparency,
-}: {
-  report: Report;
-  basemap: boolean;
-  transparency: number;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const tiles = useRef<L.TileLayer | null>(null);
-  const opacity = 1 - transparency / 100;
-  useEffect(() => {
-    if (!ref.current) return;
-    const map = L.map(ref.current, { preferCanvas: true }).fitBounds(
-      report.geographicBounds!.map((p) => [
-        p[1],
-        p[0],
-      ]) as L.LatLngBoundsExpression,
-      { maxZoom: 17, padding: [35, 35] },
-    );
-    tiles.current = basemap
-      ? L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          attribution:
-            '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-          maxZoom: 19,
-          opacity,
-        }).addTo(map)
-      : null;
-    report.geographicPreview.forEach((points, i) => {
-      const latlngs = points.map((p) => [p[1], p[0]] as L.LatLngTuple);
-      if (!latlngs.length) return;
-      const meta = report.previewMeta[i];
-      const color = meta?.color ?? "#222222";
-      const light = isLight(color);
-      // Light CAD colours get a dark outline so they stay visible on OSM.
-      if (light && latlngs.length > 1)
-        L.polyline(latlngs, {
-          color: "#333333",
-          weight: 4.5,
-          opacity: 0.55,
-          interactive: false,
-        }).addTo(map);
-      const layer =
-        latlngs.length === 1
-          ? L.circleMarker(latlngs[0], {
-              radius: 3,
-              color: light ? "#333333" : color,
-              fillColor: color,
-              weight: 1,
-              fillOpacity: 0.9,
-            })
-          : L.polyline(latlngs, {
-              color,
-              weight: 2.5,
-              opacity: 0.95,
-            });
-      if (meta) {
-        const label = document.createElement("span");
-        label.textContent = `${meta.type} · ${meta.layer} · #${meta.handle}`;
-        layer.bindTooltip(label);
-      }
-      layer.addTo(map);
-    });
-    L.control.scale({ imperial: false }).addTo(map);
-    const observer = new ResizeObserver(() => map.invalidateSize());
-    observer.observe(ref.current);
-    return () => {
-      observer.disconnect();
-      map.remove();
-    };
-    // Opacity changes are applied below without rebuilding the map.
-  }, [report, basemap]);
-  useEffect(() => {
-    tiles.current?.setOpacity(opacity);
-  }, [opacity]);
-  return <div className="map" ref={ref} />;
-}
-function Drawing({ report }: { report: Report }) {
-  const b = report.targetBounds!;
-  const width = Math.max(b[2] - b[0], 1),
-    height = Math.max(b[3] - b[1], 1),
-    pad = Math.max(width, height) * 0.09;
-  return (
-    <svg
-      className="drawing"
-      role="img"
-      aria-label="DXF preview"
-      viewBox={`${-pad} ${-pad} ${width + 2 * pad} ${height + 2 * pad}`}
-    >
-      <g transform={`translate(0,${height}) scale(1,-1)`}>
-        {report.preview.map((pts, i) =>
-          pts.length === 1 ? (
-            <circle
-              key={i}
-              cx={pts[0][0] - b[0]}
-              cy={pts[0][1] - b[1]}
-              r={Math.max(width, height) * 0.005}
-              fill={report.previewMeta[i]?.color ?? "var(--ink)"}
-            />
-          ) : (
-            <polyline
-              key={i}
-              points={pts.map((p) => `${p[0] - b[0]},${p[1] - b[1]}`).join(" ")}
-              fill="none"
-              stroke={report.previewMeta[i]?.color ?? "var(--ink)"}
-              strokeWidth="1.8"
-              vectorEffect="non-scaling-stroke"
-            />
-          ),
-        )}
-      </g>
-    </svg>
-  );
-}
 function App() {
   const [lang, setLang] = useState<"de" | "en">(initialLang);
   const [themeMode, setThemeMode] = useState<ThemeMode>(initialTheme);
@@ -563,9 +406,11 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState("runtime");
   const [error, setError] = useState("");
-  const [tab, setTab] = useState("map");
-  const [mapConsent, setMapConsent] = useState(true);
-  const [transparency, setTransparency] = useState(50);
+  const selectedIds = useMemo(
+    () => new Set(selected.map((e) => e.id)),
+    [selected],
+  );
+  const [osm, setOsm] = useState(true);
   const [demo, setDemo] = useState(false);
   const [drag, setDrag] = useState(false);
   const worker = useRef<Worker | null>(null);
@@ -576,7 +421,7 @@ function App() {
   useEffect(() => applyThemeMode(themeMode), [themeMode]);
   useEffect(() => {
     document.documentElement.lang = lang;
-    document.title = `DXF Coordinate Forge v${VERSION} · GK4 ⇄ UTM32`;
+    document.title = `DXF Coordinate Forge v${VERSION} · GK · UTM · DB_REF`;
   }, [lang]);
   useEffect(() => () => worker.current?.terminate(), []);
   useEffect(() => {
@@ -675,7 +520,12 @@ function App() {
       const data = useDemo ? null : await chosen!.arrayBuffer();
       if (task !== taskRef.current) return;
       getWorker().postMessage(
-        { type: "inspect", demo: useDemo, file: data },
+        {
+          type: "inspect",
+          demo: useDemo,
+          file: data,
+          direction: useDemo ? "auto" : fileDirection(chosen!.name),
+        },
         data ? [data] : [],
       );
     } catch (e) {
@@ -698,7 +548,7 @@ function App() {
       setError(t.noCrs);
       return;
     }
-    if (method === "custom" && !grid) {
+    if (needsGrid && method === "custom" && !grid) {
       setError(t.missingGrid);
       return;
     }
@@ -706,7 +556,8 @@ function App() {
     setStage("processing");
     const task = ++taskRef.current;
     try {
-      const gridData = method === "custom" ? await grid!.arrayBuffer() : null;
+      const gridData =
+        needsGrid && method === "custom" ? await grid!.arrayBuffer() : null;
       if (task !== taskRef.current) return;
       worker.current!.postMessage(
         {
@@ -761,10 +612,12 @@ function App() {
           : t.next4;
   const direction: Direction =
     report?.direction ?? inventory?.crs.direction ?? "gk4-utm";
-  const [from, to] =
-    direction === "utm-gk4"
-      ? [SYSTEMS.utm, SYSTEMS.gk4]
-      : [SYSTEMS.gk4, SYSTEMS.utm];
+  const [from, to] = direction.split("-").map((k) => systems[k]);
+  const needsGrid = (from.shift === "grid") !== (to.shift === "grid");
+  const methodNote =
+    lang === "de"
+      ? "Horizontale Transformation · Z unverändert. DB_REF über sieben Parameter. Historische Systeme können im Meterbereich abweichen."
+      : "Horizontal transformation · Z unchanged. Seven parameters for DB_REF. Historical systems may differ by metres.";
   return (
     <>
       <header className="topbar">
@@ -789,7 +642,10 @@ function App() {
           <span />
           <span>{t.chip}</span>
         </div>
-        <nav className="top-actions" aria-label={lang === "de" ? "App-Menü" : "App menu"}>
+        <nav
+          className="top-actions"
+          aria-label={lang === "de" ? "App-Menü" : "App menu"}
+        >
           <HeaderInfoActions lang={lang} onOpen={setChromeDialog} />
           <button
             className="button button-quiet theme-button"
@@ -951,27 +807,37 @@ function App() {
                 <ArrowRight size={15} />
               </button>
             </section>
-            <div className="notice">
-              <TriangleAlert size={20} />
-              <div>
-                <strong>{t.notice}</strong>
-                <p>{method === "beta" ? t.betaNotice : t.customNotice}</p>
-                <a href={authority} target="_blank" rel="noreferrer">
-                  {t.authority}
-                  <ExternalLink size={12} />
-                </a>
+            {needsGrid && (
+              <div className="notice">
+                <TriangleAlert size={20} />
+                <div>
+                  <strong>{t.notice}</strong>
+                  <p>{method === "beta" ? t.betaNotice : t.customNotice}</p>
+                  <a href={authority} target="_blank" rel="noreferrer">
+                    {t.authority}
+                    <ExternalLink size={12} />
+                  </a>
+                </div>
               </div>
-            </div>
+            )}
           </aside>
           <div className="results">
             {inventory && selection ? (
               <PreflightPanel
+                settings={{ osm, setOsm }}
                 key={inventoryKey}
                 inventory={inventory}
                 selection={selection}
                 busy={busy}
                 lang={lang}
                 onReinspect={reinspect}
+                onTarget={(direction) => {
+                  invalidate();
+                  setInventory({
+                    ...inventory,
+                    crs: { ...inventory.crs, direction },
+                  });
+                }}
                 onChange={(v) => {
                   setSelection(v);
                   invalidate();
@@ -991,48 +857,54 @@ function App() {
                 <span className="step">03</span>
                 {t.step2}
               </h2>
-              <label htmlFor="method">
-                {t.method}
-                <Info title={t.method}>{t.methodHelp}</Info>
-              </label>
-              <select
-                id="method"
-                disabled={busy}
-                value={method}
-                onChange={(e) => {
-                  setMethod(e.target.value);
-                  invalidate();
-                }}
-              >
-                <option value="beta">{t.beta}</option>
-                <option value="custom">{t.custom}</option>
-              </select>
-              {method === "custom" && (
-                <div className="custom-grid">
-                  <button
+              {needsGrid ? (
+                <>
+                  <label htmlFor="method">
+                    {t.method}
+                    <Info title={t.method}>{t.methodHelp}</Info>
+                  </label>
+                  <select
+                    id="method"
                     disabled={busy}
-                    className="secondary"
-                    onClick={() => gridInput.current?.click()}
-                  >
-                    <Upload size={16} />
-                    {grid?.name || t.grid}
-                  </button>
-                  <small>{t.gridHint}</small>
-                  <input
-                    hidden
-                    ref={gridInput}
-                    type="file"
-                    accept=".gsb"
+                    value={method}
                     onChange={(e) => {
-                      const g = e.target.files?.[0];
+                      setMethod(e.target.value);
                       invalidate();
-                      if (g && g.size > 256 * 1024 * 1024) {
-                        setGrid(null);
-                        setError(t.gridLarge);
-                      } else setGrid(g || null);
                     }}
-                  />
-                </div>
+                  >
+                    <option value="beta">{t.beta}</option>
+                    <option value="custom">{t.custom}</option>
+                  </select>
+                  {needsGrid && method === "custom" && (
+                    <div className="custom-grid">
+                      <button
+                        disabled={busy}
+                        className="secondary"
+                        onClick={() => gridInput.current?.click()}
+                      >
+                        <Upload size={16} />
+                        {grid?.name || t.grid}
+                      </button>
+                      <small>{t.gridHint}</small>
+                      <input
+                        hidden
+                        ref={gridInput}
+                        type="file"
+                        accept=".gsb"
+                        onChange={(e) => {
+                          const g = e.target.files?.[0];
+                          invalidate();
+                          if (g && g.size > 256 * 1024 * 1024) {
+                            setGrid(null);
+                            setError(t.gridLarge);
+                          } else setGrid(g || null);
+                        }}
+                      />
+                    </div>
+                  )}
+                </>
+              ) : (
+                <p>{methodNote}</p>
               )}
               <label htmlFor="tol">
                 {t.tolerance}
@@ -1089,10 +961,7 @@ function App() {
                     {
                       t[
                         stage as
-                          | "runtime"
-                          | "libraries"
-                          | "processing"
-                          | "inspecting"
+                          "runtime" | "libraries" | "processing" | "inspecting"
                       ]
                     }
                   </p>
@@ -1104,103 +973,22 @@ function App() {
               )}
               <p className="fine">{t.initialLoad}</p>
             </section>
-            <section className="preview-panel" id="preview">
-              <div className="preview-toolbar">
-                <div className="tabs">
-                  <button
-                    className={tab === "drawing" ? "active" : ""}
-                    onClick={() => setTab("drawing")}
-                  >
-                    <Layers size={15} />
-                    {t.preview}
-                  </button>
-                  <button
-                    className={tab === "map" ? "active" : ""}
-                    onClick={() => setTab("map")}
-                  >
-                    <MapIcon size={15} />
-                    {t.map}
-                  </button>
-                </div>
-                <span className="chip">{demo ? "DEMO" : to.epsg}</span>
-              </div>
-              <div className="viewport">
-                {report?.targetBounds ? (
-                  tab === "drawing" ? (
-                    report.preview.length ? (
-                      <Drawing report={report} />
-                    ) : (
-                      <div className="empty">
-                        <Layers size={36} />
-                        <p>{t.noPreview}</p>
-                      </div>
-                    )
-                  ) : report.geographicBounds ? (
-                    <MapView
-                      report={report}
-                      basemap={mapConsent}
-                      transparency={transparency}
-                    />
-                  ) : (
-                    <div className="empty">{t.noMap}</div>
-                  )
-                ) : (
-                  <div className="empty">
-                    <div className="empty-symbol">
-                      <Crosshair size={45} strokeWidth={1} />
-                    </div>
-                    <h3>{t.empty}</h3>
-                    <p>{t.emptyHint}</p>
-                  </div>
-                )}
-                <span className="north">N ↑</span>
-              </div>
-              {tab === "map" && report?.geographicBounds && (
-                <div className="map-options">
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={mapConsent}
-                      onChange={(e) => setMapConsent(e.target.checked)}
-                    />
-                    {t.mapConsent}
-                  </label>
-                  <label className="opacity-control">
-                    {t.transparency}
-                    <input
-                      type="range"
-                      min="0"
-                      max="100"
-                      step="5"
-                      value={transparency}
-                      disabled={!mapConsent}
-                      onChange={(e) => setTransparency(Number(e.target.value))}
-                    />
-                    <output>{transparency} %</output>
-                  </label>
-                  <Info title="OpenStreetMap">{t.mapPrivacy}</Info>
-                  <small>
-                    {lang === "de"
-                      ? "Farben wie in der DXF (Objekt- bzw. Layerfarbe; helle Farben dunkel umrandet) · Details per Mauszeiger"
-                      : "Colours as in the DXF (object or layer colour; light colours outlined) · Hover for details"}
-                  </small>
-                </div>
-              )}
-              <div className="preview-bottom">
-                <span>
-                  <span className="dot" />
-                  {t.viewHint}
-                </span>
-                <span>X / Y · m</span>
-              </div>
-              {report?.previewLimited && (
-                <p className="preview-limit">
-                  {lang === "de"
-                    ? "Vorschau gekürzt (max. 1.500 Geometrien). Die Exportauswahl wird dadurch nicht gekürzt."
-                    : "Preview limited (max. 1,500 geometries). This does not limit the export selection."}
-                </p>
-              )}
-            </section>
+            <CadViewer
+              customGrid={
+                needsGrid && method === "custom" && to.shift === "grid"
+                  ? grid
+                  : null
+              }
+              settings={{ osm, setOsm }}
+              source={inventory?.viewer}
+              result={report ?? undefined}
+              sourceCrs={inventory?.crs.source ? from.epsg : "—"}
+              targetCrs={to.epsg}
+              de={lang === "de"}
+              error={inventory?.viewerError}
+              name={demo ? "Demo" : (file?.name ?? "")}
+              selected={selectedIds}
+            />
             {error && (
               <div className="error-box" role="alert">
                 <TriangleAlert size={22} />
@@ -1415,8 +1203,11 @@ function App() {
                                 selection,
                               },
                               file: nameRef.current,
-                              gridName:
-                                method === "beta" ? "BETA2007.gsb" : grid?.name,
+                              gridName: !needsGrid
+                                ? null
+                                : method === "beta"
+                                  ? "BETA2007.gsb"
+                                  : grid?.name,
                               createdAt: new Date().toISOString(),
                               scope: t.modelHelp,
                               warning: t.warningIntro,

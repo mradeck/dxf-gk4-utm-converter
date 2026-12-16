@@ -32,6 +32,7 @@ async function init() {
   await py.runPythonAsync(
     "import micropip\nawait micropip.install(wheel_url, deps=False)",
   );
+  py.FS.writeFile("/home/catalog.json", await fetchBytes("/catalog.json"));
   py.FS.writeFile("/BETA2007.gsb", await fetchBytes("/grids/BETA2007.gsb"));
   py.FS.writeFile(
     "/home/pyodide/preflight.py",
@@ -75,9 +76,20 @@ self.onmessage = async ({ data }) => {
       py.globals.set("direction", data.direction ?? "auto");
       const inventory = JSON.parse(
         py.runPython(
-          "json.dumps(inspect_document(_source, _audit, cluster_distance, direction), allow_nan=False)",
+          "_viewer_inventory = inspect_document(_source, _audit, cluster_distance, direction)\njson.dumps(_viewer_inventory, allow_nan=False)",
         ),
       );
+      try {
+        inventory.viewer = JSON.parse(
+          py.runPython(
+            'json.dumps(source_preview(_source, _viewer_inventory, "/BETA2007.gsb"), allow_nan=False)',
+          ),
+        );
+      } catch (error) {
+        inventory.viewerError = String(error);
+      } finally {
+        py.runPython("_viewer_inventory = None");
+      }
       loaded = true;
       postMessage({ type: "inventory", inventory });
       return;

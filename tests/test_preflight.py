@@ -234,3 +234,31 @@ def test_preview_carries_effective_dxf_colours():
     m.add_line((X,Y),(X+1,Y),dxfattribs={"color":7})
     r,_=process_document(doc,GRID)
     assert [x["color"] for x in r["previewMeta"]]==["#00ff00","#3366cc","#ff0000","#ff8800",None]
+
+
+def test_viewer_source_coordinates_labels_and_selection_ids():
+    from engine import source_preview
+    doc,m = drawing()
+    m.add_text("A01", dxfattribs={"insert": (X,Y), "true_color": 0x112233})
+    m.add_point((10,20))
+    m.add_circle((X,Y),5)
+    inv = inspect_document(doc)
+    viewer = source_preview(doc,inv,GRID)
+    assert viewer["preview"][0] == [[X,Y]]
+    assert viewer["previewMeta"][0]["color"] == "#112233"
+    assert viewer["previewMeta"][0]["text"] == "A01"
+    assert viewer["geographicPreview"][1] == []
+    assert viewer["geographicPreview"][0] and len(viewer["preview"][2]) > 10
+    assert [m["id"] for m in viewer["previewMeta"]] == [e["id"] for e in inv["entries"]]
+    result,_ = process_document(doc,GRID)
+    assert result["previewMeta"][0]["text"] == "A01"
+
+
+def test_viewer_extends_past_old_limit_and_preserves_local_plan():
+    from engine import source_preview
+    doc,m = drawing()
+    for i in range(1501):
+        m.add_point((i,10))
+    local = source_preview(doc,inspect_document(doc),GRID)
+    assert len(local["preview"]) == 1501 and not local["previewLimited"]
+    assert not any(local["geographicPreview"])

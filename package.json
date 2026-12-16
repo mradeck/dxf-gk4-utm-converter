@@ -1,6 +1,6 @@
 {
   "name": "dxf-coordinate-forge",
-  "version": "26.19.1",
+  "version": "26.20.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,6 +13,7 @@
     "@fontsource-variable/inter": "5.3.0",
     "leaflet": "1.9.4",
     "lucide-react": "1.33.0",
+    "proj4": "2.21.0",
     "react": "19.2.6",
     "react-dom": "19.2.6"
   },
@@ -21,7 +22,6 @@
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "6.0.2",
-    "proj4": "2.21.0",
     "pyodide": "0.27.7",
     "typescript": "5.9.3",
     "vite": "8.3.0"

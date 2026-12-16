@@ -594,6 +594,10 @@ export function ChromeDialogs({
               <td>SIL OFL 1.1 · © The Inter Project Authors · {c.licFonts}</td>
             </tr>
             <tr>
+              <th>ALKIS Bayern</th>
+              <td>© Bayerische Vermessungsverwaltung · <a href="https://www.ldbv.bayern.de/produkte/weitere/opendata.html" {...ext}>LDBV</a> · <a href="https://www.govdata.de/dl-de/by-2-0" {...ext}>dl-de/by-2-0</a></td>
+            </tr>
+            <tr>
               <th>OpenStreetMap</th>
               <td>
                 ODbL ·{" "}
