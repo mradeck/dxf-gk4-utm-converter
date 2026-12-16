@@ -1,5 +1,9 @@
 # Changelog
 
+## 26.23.1 — 2026-12-17
+
+- Show horizontal and spatial lengths and interpolated cursor elevation for 3D polylines. Preserve profile vertices in the result preview.
+
 ## 26.22.1 — 2026-12-16
 
 - Compare and merge drawings, retain the viewport when toggling visibility and inspect DXF layer names, lengths and areas on hover.
