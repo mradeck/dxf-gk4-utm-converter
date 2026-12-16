@@ -1,4 +1,4 @@
-DXF Coordinate Forge — v26.20.0
+DXF Coordinate Forge — v26.20.1
 Copyright (c) 2026 Michael Radeck
 
 Transformation grid: BeTA2007 (DHDN90 -> ETRS89), AdV / German surveying authorities.
@@ -31,7 +31,10 @@ Inter (variable font, @fontsource-variable/inter 5.3.0) — SIL Open Font Licens
 
 Optional background map: © OpenStreetMap contributors, ODbL.
 https://www.openstreetmap.org/copyright
-Tiles are requested with the transformed preview; the background can be switched off.
+Optional ALKIS Bayern: © Bayerische Vermessungsverwaltung (LDBV), dl-de/by-2-0.
+https://www.ldbv.bayern.de/produkte/weitere/opendata.html
+https://www.govdata.de/dl-de/by-2-0
+Enabled services receive tile requests for the source and result map previews.
 
 Spatial-review policy inspired by Geodata Inspector & Cleaner, Michael Radeck:
 https://github.com/mradeck/geodata-inspector-cleaner/tree/e4a2721de903b5aedca6be469d8d51ff4a51621e

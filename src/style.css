@@ -1724,3 +1724,25 @@ th {
   width: 38%;
   vertical-align: top;
 }
+.cad-viewer .preview-toolbar,.cad-info {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cad-info {padding:9px 16px;font-size:12px;color:var(--muted)}
+.cad-info strong {min-width:60px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.cad-viewer select {width:auto;height:32px;font-size:12px}
+.cad-viewer .viewport {height:clamp(390px,58vh,740px);isolation:isolate}
+.cad-viewer .map {background:var(--preview)}
+.cad-viewer .cad-plan {background:transparent}
+.cad-viewer .north {pointer-events:none}
+.cad-viewer .map-options {margin:0;gap:12px 20px}
+.cad-viewer input[type=range]{width:90px;accent-color:var(--accent)}
+.cad-viewer details{width:100%;margin:0}
+.cad-viewer summary{cursor:pointer;color:var(--deep);font-weight:600}
+.cad-layers {display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:7px;max-height:160px;overflow:auto;padding:10px 0}
+.cad-layers label{overflow-wrap:anywhere;min-width:0}
+.cad-layers i {width:10px;height:10px;border:1px solid var(--border);flex:none;border-radius:2px}
+.cad-label {font:11px var(--font-ui);white-space:nowrap;text-shadow:0 0 3px white,0 0 4px white;pointer-events:none}
+.cad-viewer.cad-full {position:fixed;inset:0;z-index:5000;width:100%;height:100%;display:flex;flex-direction:column;border-radius:0;overflow:auto}
+.cad-full .viewport {flex:1;min-height:210px}
+.cad-full .map-options {max-height:34vh;overflow:auto;flex-shrink:0}
+@media(max-width:600px){.cad-viewer .viewport{height:51vh;min-height:270px}.cad-viewer .tabs button{padding:7px}.cad-info strong{flex-basis:100%}}
+
+.cad-info .chip{display:inline-block}

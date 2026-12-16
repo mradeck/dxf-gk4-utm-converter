@@ -1,7 +1,8 @@
 # Changelog
 
-## 26.20.0 — 2026-12-16
+## 26.20.1 — 2026-12-16
 
+- Interactive source and result viewer with drawing and map modes, ALKIS, layer filters, labels and fullscreen.
 - Independent projected source and target, UTM zone changes, horizontal DB_REF and filename hints.
 
 ## 26.19.1 — 2026-11-02

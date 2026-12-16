@@ -11,6 +11,14 @@ Die App prüft und bereinigt DXF-Dateien lokal im Browser. Quelle und Ziel sind 
 3. Dubletten prüfen. Weitere Kopien sind standardmäßig abgewählt, auch über Layer hinweg. Gruppen, Punkte und einzelne Objekte lassen sich ausschließen. Für reine Bereinigung dasselbe System als Quelle und Ziel wählen.
 4. Transformieren, Auslassungen und Vorschau prüfen, neue DXF und JSON-Bericht herunterladen. Der Export enthält den Modellbereich. Blöcke werden aufgelöst, Kurven angenähert. Layouts und nicht unterstützte Objekte entfallen. R2000 hat zusätzliche Einschränkungen bei Farben und Netzen.
 
+## DXF- und Kartenviewer
+
+Nach dem Einlesen erscheint die Quelle, nach der Umrechnung das Ergebnis. Zwischen beiden Ansichten kannst du wechseln. „Plan“ zeigt die DXF ohne Kartenprojektion, „Karte“ die georeferenzierte Lage. „Alles zeigen“ passt den Ausschnitt an die sichtbaren Objekte an. Vollbild, Beschriftungen und einzelne Layer verändern nur die Ansicht. „Nur Auswahl“ folgt der Exportauswahl.
+
+Die Vorschau zeigt bis zu 50.000 Geometrien. Die Quelle zeigt unter anderem Punkte, Linien, Bögen, Flächen und Texte. Ausgelassene Objekte wie Blockreferenzen werden gezählt. Im Ergebnis erscheinen auch aufgelöste Blöcke. Die DHDN-Quellansicht nutzt BeTA2007. Bei eigenem Gitter das Ergebnis prüfen.
+
+OpenStreetMap lässt sich vor dem Import abschalten. Für Bayern steht die ALKIS-Parzellarkarte mit vier Darstellungen und eigener Deckkraft zur Verfügung. Aktive Kartendienste erhalten IP-Adresse und Ausschnitt. Quellen sind [OpenStreetMap](https://www.openstreetmap.org/copyright) und die [Bayerische Vermessungsverwaltung](https://www.ldbv.bayern.de/produkte/weitere/opendata.html) unter [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0).
+
 ## Geodäsie
 
 X ist der Ostwert, Y der Nordwert in Metern. Bei DHDN-Datumswechseln verwendet die App BeTA2007 oder ein passendes eigenes NTv2-Gitter. BeTA2007 bietet geotopografische Genauigkeit im Dezimeterbereich. Historische Näherungen können um Meter abweichen. Gültigkeitsgebiet und unabhängige Kontrollpunkte prüfen.

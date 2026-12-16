@@ -30,6 +30,8 @@ export type Cluster = {
   suggestedOmit: boolean;
 };
 export type Inventory = {
+  viewer?: import("./CadViewer").Preview;
+  viewerError?: string;
   entries: Entry[];
   clusters: Cluster[];
   groups: { layer: string; type: string; count: number }[];
