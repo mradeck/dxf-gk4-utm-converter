@@ -1,6 +1,6 @@
 {
   "name": "dxf-coordinate-forge",
-  "version": "26.21.3",
+  "version": "26.21.4",
   "private": true,
   "type": "module",
   "scripts": {

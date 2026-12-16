@@ -29,7 +29,14 @@ export function registeredPreview(
       return [];
     }
   });
-  return { ...source, preview, geographicPreview };
+  // Recompute lengths and areas in the registered target plane.
+  const previewMeta = source.previewMeta.map(
+    ({ length, area, height, ...m }) => ({
+      ...m,
+      approximate: m.approximate || m.type === "CIRCLE" || m.type === "ARC",
+    }),
+  );
+  return { ...source, previewMeta, preview, geographicPreview };
 }
 export function useRegistrationPreview(
   source: Preview | undefined,

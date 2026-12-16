@@ -88,7 +88,7 @@ GitHub Actions (`.github/workflows/tests.yml`) runs the build, the Python tests 
 
 ## Versioning
 
-Display: `Jahr.Push.Iteration` → `26.21.3` (two-digit year · running number of the GitHub push to `main` in that year · local iteration). npm: `26.21.3`.
+Display: `Jahr.Push.Iteration` → `26.21.4` (two-digit year · running number of the GitHub push to `main` in that year · local iteration). npm: `26.21.4`.
 
 Until 26.11.16.0 the scheme was `YY.MM.feature.fix`.
 
@@ -103,3 +103,5 @@ Add DXFs together or one at a time. The eye beside each filename toggles visibil
 Open “Merge DXFs”, tick at least two files, choose a common target CRS and select “Merge drawings”. Visibility does not determine export selection. Register local drawings first. Check that height references agree before merging.
 
 The result is an R2018 model-space DXF in metres. Prefixes such as `D01$0$` separate layers with identical names. The JSON report lists the corresponding filenames and omissions. There is no cross-file deduplication.
+
+Hover within seven pixels of visible DXF geometry in map or drawing view to see the file, layer, entity type and horizontal XY length. Closed boundaries display perimeter and area. Approximate measurements carry an ≈ sign.

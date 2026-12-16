@@ -1,3 +1,5 @@
+import { dxfHover } from "./dxfHover";
+import { dxfMetrics } from "./dxfMetrics";
 import proj4 from "proj4";
 import { coordinateGrid } from "./coordinateGrid";
 import { prepareCrs, customDefinition } from "./projections";
@@ -26,6 +28,10 @@ export type Preview = {
     layer: string;
     color: string | null;
     heights?: number[];
+    length?: number;
+    area?: number;
+    approximate?: boolean;
+    height?: number;
     text?: string | null;
   }[];
   previewLimited: boolean;
@@ -159,6 +165,11 @@ export function CadViewer({
             {
               ...m,
               fileId: extra?.id,
+              file: extra?.name ?? name,
+              ...(cluster || m.length != null || view.preview[i].length < 2
+                ? {}
+                : dxfMetrics(view.preview[i])),
+              originalLayer: m.layer,
               layer: extra ? extra.id + " · " + m.layer : m.layer,
               coords,
             },
@@ -185,6 +196,8 @@ export function CadViewer({
     overlays,
     crs,
     planProjection,
+    name,
+    cluster,
   ]);
   const layers = useMemo(() => {
     const colors = new Map<string, string | null>();
@@ -196,8 +209,11 @@ export function CadViewer({
     () =>
       features.filter(
         (f) =>
-          (f.fileId == null ? activeVisible : !hiddenFiles?.includes(f.fileId)) &&
-          !hidden.has(f.layer) && (labels || f.text == null),
+          (f.fileId == null
+            ? activeVisible
+            : !hiddenFiles?.includes(f.fileId)) &&
+          !hidden.has(f.layer) &&
+          (labels || f.text == null),
       ),
     [features, hidden, labels, activeVisible, hiddenFiles],
   );
@@ -356,12 +372,21 @@ export function CadViewer({
               weight: 1,
             })
           : L.polyline(f.coords, { color, weight: 2, opacity: 0.9 });
-      layer.bindTooltip(label).addTo(group);
+      if (cluster) layer.bindTooltip(label);
+      layer.addTo(group);
     }
+    const detach = cluster
+      ? undefined
+      : dxfHover(
+          m,
+          visible.map((f) => ({ ...f, layer: f.originalLayer })),
+          de,
+        );
     return () => {
+      detach?.();
       group.remove();
     };
-  }, [show, visible, geographic, ready]);
+  }, [show, visible, geographic, ready, de, cluster]);
   const toggle = (
     title: string,
     value: boolean,

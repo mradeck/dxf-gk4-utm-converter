@@ -320,3 +320,20 @@ def test_local_height_export(tmp_path, spatial):
     del pairs[0]["targetZ"]
     with pytest.raises(ValueError, match="height"):
         process_file(path, GRID, options=options)
+
+
+def test_hover_metrics_before_result_simplification(tmp_path):
+    def draw(doc, msp):
+        # A long sawtooth must not be measured from its shortcut preview.
+        pts = [(X+i, Y+i%2) for i in range(401)]
+        msp.add_lwpolyline(pts+[(X+400,Y-2), (X,Y-2)], close=True)
+    doc = ezdxf.new('R2018')
+    doc.units = 6
+    draw(doc, doc.modelspace())
+    path = tmp_path / 'teeth.dxf'
+    doc.saveas(path)
+    report, _ = process_file(path, GRID, options={'direction':'gk4-gk4'})
+    meta = report['previewMeta'][0]
+    assert len(report['preview'][0]) < 401
+    assert meta['length'] == pytest.approx(400 * math.sqrt(2) + 404)
+    assert meta['area'] == pytest.approx(1000)

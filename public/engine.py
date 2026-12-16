@@ -22,7 +22,7 @@ from pyproj import Transformer, network
 from preflight import read_document, inspect_document, issue, QGIS_SYMBOL, SYSTEMS, plausible_bounds, LABELS
 
 network.set_network_enabled(False)
-VERSION = "26.21.3"
+VERSION = "26.21.4"
 LIMIT = 1_000_000
 SUPPORTED = {"POINT", "LINE", "LWPOLYLINE", "POLYLINE", "CIRCLE", "ARC", "ELLIPSE", "SPLINE", "3DFACE", "SOLID", "TRACE", "MESH", "TEXT", "MTEXT", "HATCH", "INSERT", "DIMENSION", "ARC_DIMENSION", "LARGE_RADIAL_DIMENSION", "MULTILEADER", "MLEADER"}
 
@@ -198,7 +198,17 @@ def source_preview(source, inventory, grid):
                 mapped = [geo.transform(p.x,p.y) for p in pts]
                 if not all(math.isfinite(x+y) and abs(y)<=85 and abs(x)<=180 for x,y in mapped):
                     mapped = []
-            metadata.append({**{k:row[k] for k in ("id","layer","handle","type")},
+            details = {}
+            if typ in ("CIRCLE", "ARC"):
+                sweep = math.tau if typ == "CIRCLE" else math.radians((e.dxf.end_angle-e.dxf.start_angle) % 360 or 360)
+                details["length"] = sweep * e.dxf.radius
+                if typ == "CIRCLE":
+                    details["area"] = math.pi * e.dxf.radius**2
+            elif typ == "POINT":
+                details["height"] = e.dxf.location.z
+            elif typ in ("LWPOLYLINE","POLYLINE","ELLIPSE","SPLINE"):
+                details["approximate"] = typ in ("ELLIPSE","SPLINE") or bool(e.has_arc)
+            metadata.append({**details, **{k:row[k] for k in ("id","layer","handle","type")},
                              "color":preview_color(source,e),"text":label,
                              **({"heights":[p.z for p in pts]} if key == "local" else {})})
             drawing.append([[p.x,p.y] for p in pts])
@@ -335,7 +345,18 @@ class Conversion:
             if points and sampled[-1] != points[-1]:
                 sampled.append(points[-1])
             self.preview.append([[p.x, p.y] for p in sampled])
-            self.preview_meta.append({**self.current_meta, "layer": self.current_layer, "text": text, "color": self.current_color})
+            details = {}
+            if len(points) == 1 and text is None:
+                details["height"] = points[0].z
+            if step > 1:
+                # The result viewer samples long paths. Measure before decimation.
+                details["length"] = math.fsum(math.hypot(b.x-a.x,b.y-a.y) for a,b in zip(points,points[1:]))
+                o = points[0]
+                if (o.x,o.y) == (points[-1].x,points[-1].y):
+                    details["area"] = abs(math.fsum((a.x-o.x)*(b.y-o.y)-(b.x-o.x)*(a.y-o.y)
+                                                 for a,b in zip(points,points[1:]))) / 2
+            details["approximate"] = self.current_meta["type"] not in ("POINT","LINE","3DFACE","SOLID","TRACE")
+            self.preview_meta.append({**details, **self.current_meta, "layer": self.current_layer, "text": text, "color": self.current_color})
 
     def poly(self, points, attrs, close=False):
         pts = self.line_points(points)
