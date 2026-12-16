@@ -1,5 +1,9 @@
 # Changelog
 
+## 26.21.2 — 2026-12-16
+
+- Compare multiple DXFs in the viewer, switch between file selections and merge into one projected R2018 drawing.
+
 ## 26.21.1 — 2026-12-16
 
 - Local XYZ control points, mean height offset and spatial Helmert fit with separate horizontal and vertical residuals.

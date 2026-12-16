@@ -1761,3 +1761,13 @@ th {
 .reg-fields.xyz{grid-template-columns:repeat(6,minmax(0,1fr))}
 .reg-tools select{max-width:100%;padding:6px;border:1px solid var(--border);background:var(--bg);color:var(--ink);border-radius:6px}
 @media(max-width:980px){.reg-fields.xyz{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.file-list{min-width:0;max-height:225px;overflow:auto;scrollbar-gutter:stable;padding-right:6px}
+.file-list:empty{display:none}
+.file-item{display:flex;align-items:center;gap:6px;margin:6px 0}
+.file-item button{background:none;border:0;border-radius:6px;padding:5px;color:var(--ink);cursor:pointer}
+.file-item .file-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;text-align:left;font-size:12px}
+.file-item .file-name[aria-pressed=true]{background:var(--soft);font-weight:700;color:var(--accent)}
+.cad-viewer .file-list{padding:4px 16px;max-height:145px}
+.controls .dxf-merge label{display:block;margin:10px 0}
+.controls .dxf-merge .merge-entry{display:flex}
+.dropzone span{max-width:100%;overflow-wrap:anywhere}

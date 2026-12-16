@@ -1,6 +1,8 @@
+import { useRegistrationPreview } from "./multiPreview";
 import { RegistrationEditor } from "./RegistrationEditor";
 import { solve, type Registration } from "./controlPoints";
-import { systems, fileDirection } from "./crs";
+import { DxfMerge, DrawingEye } from "./DxfMerge";
+import { systems, fileDirection, keys, label } from "./crs";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -70,7 +72,7 @@ type Report = Preview & {
   samples: { source: number[]; target: number[] }[];
 };
 type Direction = string;
-const VERSION = "26.21.1";
+const VERSION = "26.21.2";
 const authority =
   "https://www.ldbv.bayern.de/vermessung/utm_umstellung/trans_geofach.html";
 const dict = {
@@ -386,6 +388,21 @@ function save(contents: string, name: string, type = "text/plain") {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+type Session = {
+  id: number;
+  file: File;
+  inventory: Inventory;
+  selection: Selection;
+  registration: Registration;
+  selectedIds: Set<string>;
+  registered?: Preview;
+  report: Report | null;
+  output: string;
+  grid: File | null;
+  method: string;
+  tol: string;
+  dxfVersion: string;
+};
 function App() {
   const [lang, setLang] = useState<"de" | "en">(initialLang);
   const [themeMode, setThemeMode] = useState<ThemeMode>(initialTheme);
@@ -446,25 +463,245 @@ function App() {
     setReport(null);
     setError("");
   };
-  const choose = (f: File | undefined) => {
-    if (!f) return;
-    invalidate();
+  const serial = useRef(0);
+  const [id, setId] = useState(0);
+  const [saved, setSaved] = useState<Session[]>([]);
+  const [output, setOutput] = useState("");
+  const [hidden, setHidden] = useState<number[]>([]);
+  const queue = useRef<File[]>([]);
+  const destKey = inventory?.crs.direction?.split("-")[1];
+  const registered = useRegistrationPreview(
+    inventory?.viewer,
+    inventory?.crs.source === "local" ? fit : null,
+    systems[destKey ?? "utm"].epsg,
+  );
+  const current: Session | null =
+    file && inventory && selection
+      ? {
+          id,
+          file,
+          inventory,
+          selection,
+          registration,
+          selectedIds,
+          registered,
+          report,
+          output: report ? output : "",
+          grid,
+          method,
+          tol,
+          dxfVersion,
+        }
+      : null;
+  const sessions = (current ? [...saved, current] : [...saved]).sort(
+    (a, b) => a.id - b.id,
+  );
+  function toggleFile(key: number) {
+    setHidden((old) =>
+      old.includes(key) ? old.filter((i) => i !== key) : [...old, key],
+    );
+  }
+  function activate(next: Session, removeCurrent = false) {
+    if (busy || id === next.id) return;
+    setSaved(
+      sessions.filter(
+        (s) => s.id !== next.id && (!removeCurrent || s.id !== id),
+      ),
+    );
+    setId(next.id);
+    setFile(next.file);
     setDemo(false);
-    setInventory(null);
-    setSelection(null);
-    setFile(null);
-    if (!/\.dxf$/i.test(f.name)) {
+    setInventory(next.inventory);
+    setSelection(next.selection);
+    setRegistration(next.registration);
+    setPendingPair(false);
+    setReport(next.report);
+    setOutput(next.output);
+    setGrid(next.grid);
+    setTol(next.tol);
+    setMethod(next.method);
+    setDxfVersion(next.dxfVersion);
+    setError("");
+    nameRef.current = next.file.name.replace(/\.dxf$/i, "");
+    setInventoryKey((k) => k + 1);
+  }
+  function removeFile(key: number) {
+    if (key !== id) {
+      setSaved((old) => old.filter((s) => s.id !== key));
+      return;
+    }
+    if (saved.length) activate(saved[0], true);
+    else {
+      setFile(null);
+      setInventory(null);
+      setSelection(null);
+      invalidate();
+      resetRegistration();
+      setOutput("");
+    }
+  }
+  function choose(files: FileList | null) {
+    const inputs = Array.from(files ?? []);
+    if (!inputs.length || busy || pendingPair) return;
+    if (inputs.some((f) => !/\.dxf$/i.test(f.name))) {
       setError("DXF only / Nur DXF");
       return;
     }
-    if (f.size > 25 * 1024 * 1024) {
+    if (inputs.some((f) => f.size > 25 * 1024 * 1024)) {
       setError(t.fileLarge);
       return;
     }
+    queue.current = inputs.slice(1);
+    openFile(inputs[0]);
+  }
+  function openFile(f: File) {
+    if (current) setSaved(sessions);
+    setId(++serial.current);
     setFile(f);
+    setOutput("");
     void inspect(false, f);
-  };
+  }
+  useEffect(() => {
+    if (!busy && queue.current.length) {
+      if (error) {
+        queue.current = [];
+        return;
+      }
+      if (inventory) openFile(queue.current.shift()!);
+    }
+  }, [inventory, busy, error]);
+  const de = lang === "de";
+  const mergeItems = useMemo(
+    () =>
+      sessions.map((s) => {
+        const [key, dest] = (s.inventory.crs.direction ?? "").split("-");
+        const local = key === "local",
+          registration = local ? solve(s.registration) : null;
+        const ids = [...s.selectedIds];
+        return {
+          id: String(s.id),
+          name: s.file.name,
+          file: s.file,
+          crs: local
+            ? "LOCAL → " + systems[dest].epsg
+            : (systems[key]?.epsg ?? "—"),
+          source: key,
+          registeredTarget: local ? dest : undefined,
+          tolerance: Number(s.tol),
+          grid: s.method === "custom" ? s.grid : null,
+          options: {
+            selectedIds: ids,
+            excludePoints: s.selection.excludePoints,
+            symbolsAsPoints: s.selection.symbolsAsPoints,
+            registration: registration
+              ? { ...registration, targetCRS: systems[dest].epsg }
+              : undefined,
+          },
+          problem: !key
+            ? de
+              ? "Quelle zuweisen"
+              : "Assign CRS"
+            : local && (!registration || (s.id === id && pendingPair))
+              ? de
+                ? "Passpunkte fehlen"
+                : "Missing control points"
+              : !ids.length
+                ? de
+                  ? "Keine Objekte"
+                  : "No objects"
+                : undefined,
+        };
+      }),
+    [
+      id,
+      saved,
+      inventory,
+      selection,
+      registration,
+      selectedIds,
+      pendingPair,
+      method,
+      grid,
+      tol,
+      de,
+    ],
+  );
+  const mergeRevision = useRef({ inputs: [] as unknown[], revision: 0 });
+  const inputs = [
+    pendingPair,
+    ...sessions.flatMap((s) => [
+      s.id,
+      s.inventory,
+      s.selection,
+      s.registration,
+      s.method,
+      s.grid,
+      s.tol,
+    ]),
+  ];
+  if (
+    inputs.length !== mergeRevision.current.inputs.length ||
+    inputs.some((v, i) => v !== mergeRevision.current.inputs[i])
+  ) {
+    mergeRevision.current = {
+      inputs,
+      revision: mergeRevision.current.revision + 1,
+    };
+  }
+  const overlays = useMemo(
+    () =>
+      saved
+        .filter((s) => !hidden.includes(s.id) && !demo)
+        .map((s) => {
+          const result =
+            s.report && !s.report.blockers.length ? s.report : null;
+          const crsKey =
+            result || s.registered
+              ? s.inventory.crs.direction?.split("-")[1]
+              : s.inventory.crs.source;
+          return {
+            id: s.id,
+            name: s.file.name,
+            data: result ?? s.registered ?? s.inventory.viewer,
+            crs: systems[crsKey ?? ""]?.epsg,
+            selected: s.selectedIds,
+          };
+        }),
+    [saved, hidden, demo],
+  );
+  const fileList = (
+    <div className="file-list">
+      {sessions.map((s) => (
+        <div key={s.id} className="file-item">
+          <DrawingEye
+            visible={!hidden.includes(s.id)}
+            name={s.file.name}
+            de={de}
+            toggle={() => toggleFile(s.id)}
+          />
+          <button
+            className="file-name"
+            title={s.file.name}
+            aria-pressed={id === s.id}
+            disabled={busy || pendingPair}
+            onClick={() => activate(s)}
+          >
+            {s.id} · {s.file.name}
+          </button>
+          <button
+            className="remove-file"
+            disabled={busy}
+            title={de ? "Entfernen" : "Remove"}
+            onClick={() => removeFile(s.id)}
+          >
+            <X size={14} />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
   const cancel = () => {
+    queue.current = [];
     taskRef.current++;
     worker.current?.terminate();
     worker.current = null;
@@ -487,6 +724,7 @@ function App() {
           setBusy(false);
         }
         if (data.type === "result") {
+          setOutput(data.output ?? "");
           setReport(data.report);
           setBusy(false);
         }
@@ -535,6 +773,7 @@ function App() {
       getWorker().postMessage(
         {
           type: "inspect",
+          id: useDemo ? 0 : serial.current,
           demo: useDemo,
           file: data,
           direction: useDemo ? "auto" : fileDirection(chosen!.name),
@@ -554,7 +793,13 @@ function App() {
     setStage("inspecting");
     if (direction !== inventory?.crs.direction) resetRegistration();
     else setPendingPair(false);
-    getWorker().postMessage({ type: "reinspect", distance, direction });
+    getWorker().postMessage({
+      type: "reinspect",
+      id,
+      restore: file,
+      distance,
+      direction,
+    });
   }
   async function run() {
     invalidate();
@@ -575,9 +820,11 @@ function App() {
       const gridData =
         needsGrid && method === "custom" ? await grid!.arrayBuffer() : null;
       if (task !== taskRef.current) return;
-      worker.current!.postMessage(
+      getWorker().postMessage(
         {
           type: "process",
+          id,
+          restore: file,
           grid: gridData,
           tolerance: Number(tol),
           selection: {
@@ -805,7 +1052,7 @@ function App() {
                 <Info title={t.file}>{t.fileHelp}</Info>
               </h2>
               <button
-                disabled={busy}
+                disabled={busy || pendingPair}
                 className={`dropzone ${drag ? "drag" : ""} ${file ? "has-file" : ""}`}
                 onClick={() => fileInput.current?.click()}
                 onDragOver={(e) => {
@@ -816,16 +1063,16 @@ function App() {
                 onDrop={(e) => {
                   e.preventDefault();
                   setDrag(false);
-                  if (!busy) choose(e.dataTransfer.files[0]);
+                  if (!busy && !pendingPair) choose(e.dataTransfer.files);
                 }}
               >
                 <span className="upload-icon">
                   {file ? <FileCode2 size={26} /> : <Upload size={26} />}
                 </span>
-                <strong>{file ? file.name : t.drop}</strong>
-                <span>
-                  {file ? `${(file.size / 1024).toFixed(1)} KB` : t.browse}
-                </span>
+                <strong>
+                  {file ? (de ? "DXF hinzufügen" : "Add DXF") : t.drop}
+                </strong>
+                <span>{file ? file.name : t.browse}</span>
                 <small>{t.fileHint}</small>
               </button>
               <input
@@ -833,12 +1080,31 @@ function App() {
                 ref={fileInput}
                 type="file"
                 accept=".dxf"
-                onChange={(e) => choose(e.target.files?.[0])}
+                multiple
+                onChange={(e) => {
+                  choose(e.target.files);
+                  e.target.value = "";
+                }}
               />
+              {fileList}
+              {sessions.length > 1 && (
+                <DxfMerge
+                  revision={mergeRevision.current.revision}
+                  de={de}
+                  selection
+                  disabled={busy || pendingPair}
+                  items={mergeItems}
+                  targets={keys.map((key) => ({ key, label: label(key) }))}
+                />
+              )}
               <button
-                disabled={busy}
+                disabled={busy || pendingPair}
                 className="demo-button"
-                onClick={() => inspect(true)}
+                onClick={() => {
+                  if (current) setSaved(sessions);
+                  setId(0);
+                  void inspect(true);
+                }}
               >
                 {t.demo}
                 <ArrowRight size={15} />
@@ -1056,15 +1322,20 @@ function App() {
               <p className="fine">{t.initialLoad}</p>
             </section>
             <CadViewer
+              fileList={sessions.length > 1 ? fileList : null}
+              activeVisible={!hidden.includes(id)}
+              overlays={overlays}
               customGrid={
                 needsGrid && method === "custom" && to.shift === "grid"
                   ? grid
                   : null
               }
               settings={{ osm, setOsm }}
-              source={inventory?.viewer}
+              source={registered ?? inventory?.viewer}
               result={report ?? undefined}
-              sourceCrs={inventory?.crs.source ? from.epsg : "—"}
+              sourceCrs={
+                registered ? to.epsg : inventory?.crs.source ? from.epsg : "—"
+              }
               targetCrs={to.epsg}
               de={lang === "de"}
               error={inventory?.viewerError}
@@ -1256,7 +1527,14 @@ function App() {
                       className="primary"
                       disabled={blocked || busy}
                       onClick={() =>
-                        worker.current?.postMessage({ type: "export" })
+                        save(
+                          output,
+                          nameRef.current +
+                            "_" +
+                            to.epsg.replace(":", "") +
+                            ".dxf",
+                          "application/dxf",
+                        )
                       }
                     >
                       <ArrowDownToLine size={18} />

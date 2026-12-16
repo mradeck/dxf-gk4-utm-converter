@@ -1,3 +1,4 @@
+import proj4 from "proj4";
 import { coordinateGrid } from "./coordinateGrid";
 import { prepareCrs, customDefinition } from "./projections";
 export type MapSettings = { osm: boolean; setOsm: (v: boolean) => void };
@@ -38,7 +39,17 @@ const light = (hex: string) =>
       s + parseInt(hex.slice(i, i + 2), 16) * [0.299, 0.587, 0.114][k],
     0,
   ) > 190;
+type Overlay = {
+  id: number;
+  name: string;
+  data?: Preview;
+  crs?: string;
+  selected: Set<string>;
+};
 type Props = {
+  overlays?: Overlay[];
+  activeVisible?: boolean;
+  fileList?: React.ReactNode;
   cluster?: boolean;
   customGrid?: File | null;
   settings: MapSettings;
@@ -53,6 +64,9 @@ type Props = {
 };
 
 export function CadViewer({
+  overlays,
+  activeVisible = true,
+  fileList,
   cluster,
   settings,
   customGrid,
@@ -97,23 +111,79 @@ export function CadViewer({
     setOnlySelection(false);
     setShow(true);
   }, [source]);
+  const [planProjection, setPlanProjection] = useState<{
+    crs: string;
+    definition: string;
+  }>();
+  useEffect(() => {
+    if (geographic || !overlays?.length || !crs.startsWith("EPSG:")) return;
+    let active = true;
+    (isResult && customGrid
+      ? customDefinition(crs, customGrid)
+      : prepareCrs(crs).then(() => crs)
+    )
+      .then((definition) => {
+        if (active) setPlanProjection({ crs, definition });
+      })
+      .catch(() => {
+        if (active) setPlanProjection(undefined);
+      });
+    return () => {
+      active = false;
+    };
+  }, [geographic, crs, customGrid, isResult, !!overlays?.length]);
   const features = useMemo(() => {
     if (!data) return [];
-    const paths = geographic ? data.geographicPreview : data.preview;
-    const origin = geographic ? [0, 0] : (paths[0]?.[0] ?? [0, 0]);
-    return data.previewMeta.flatMap((m, i) => {
-      if (
-        !paths[i]?.length ||
-        (!isResult && onlySelection && !selected.has(m.id))
-      )
-        return [];
-      const coords = paths[i].map(([x, y]): L.LatLngTuple => [
-        y - origin[1],
-        x - origin[0],
-      ]);
-      return [{ ...m, coords }];
-    });
-  }, [data, geographic, onlySelection, selected, isResult]);
+    const origin = geographic ? [0, 0] : (data.preview[0]?.[0] ?? [0, 0]);
+    const project =
+      !geographic && planProjection?.crs === crs
+        ? proj4("EPSG:4326", planProjection.definition)
+        : null;
+    function collect(view: Preview, ids: Set<string>, extra?: Overlay) {
+      const convert = !geographic && extra && extra.crs !== crs;
+      if (convert && !project) return [];
+      const paths =
+        geographic || convert ? view.geographicPreview : view.preview;
+      return view.previewMeta.flatMap((m, i) => {
+        if (!paths[i]?.length || (!isResult && onlySelection && !ids.has(m.id)))
+          return [];
+        try {
+          const coords = paths[i].map((p) => {
+            const [x, y] = convert ? project!.forward(p) : p;
+            return [y - origin[1], x - origin[0]] as L.LatLngTuple;
+          });
+          if (!coords.every(([y, x]) => Number.isFinite(x + y))) return [];
+          return [
+            {
+              ...m,
+              layer: extra ? extra.id + " · " + m.layer : m.layer,
+              coords,
+            },
+          ];
+        } catch {
+          return [];
+        }
+      });
+    }
+    const others = crs.startsWith("EPSG:")
+      ? (overlays?.flatMap((o) =>
+          o.data && o.crs?.startsWith("EPSG:")
+            ? collect(o.data, o.selected, o)
+            : [],
+        ) ?? [])
+      : [];
+    return [...others, ...(activeVisible ? collect(data, selected) : [])];
+  }, [
+    data,
+    geographic,
+    onlySelection,
+    selected,
+    isResult,
+    activeVisible,
+    overlays,
+    crs,
+    planProjection,
+  ]);
   const layers = useMemo(() => {
     const colors = new Map<string, string | null>();
     for (const f of features)
@@ -170,7 +240,7 @@ export function CadViewer({
         animate: false,
       });
     else map.current?.setView([0, 0], 2);
-  }, [data, fit, geographic, onlySelection]);
+  }, [data, fit, geographic, onlySelection, planProjection]);
   useEffect(() => {
     const m = map.current;
     if (!m || !grid || !data) return;
@@ -398,6 +468,7 @@ export function CadViewer({
           </small>
         </div>
       )}
+      {ready && fileList}
       {ready && (
         <div className="map-options">
           {geographic && (

@@ -40,3 +40,11 @@ DB_REF und DHDN sind anhand der Werte allein nicht unterscheidbar. Für die Bahn
 ## Entwicklung
 
 Mit `npm ci` installieren und mit `npm run dev` starten. `npm test` prüft unter anderem die WebAssembly-Laufzeit. `npm run build` erzeugt die statischen Dateien in `dist/`. Die [englische Anleitung](README.md#tests) beschreibt die Python-Tests. [Lizenz](LICENSE) und [Drittanbieter](public/THIRD-PARTY-NOTICES.txt).
+
+## Mehrere DXFs und Sammelexport
+
+Dateien gleichzeitig oder nacheinander hinzufügen. Das Auge neben jedem Dateinamen steuert die Sichtbarkeit in Plan und Karte. Im Converter wählt ein Klick auf den Dateinamen die Zeichnung zur Bearbeitung. Der Sammelexport berücksichtigt ihre jeweilige Objektauswahl.
+
+Unter „Sammelexport“ mindestens zwei Dateien anhaken, ein gemeinsames Ziel-CRS wählen und „DXFs zusammenführen“ starten. Die Auswahl ist unabhängig von der Sichtbarkeit. Lokale Zeichnungen zuerst über Passpunkte zuordnen. Dateien mit unterschiedlichen Höhenbezügen vorher abgleichen.
+
+Das Ergebnis ist eine R2018-Modellraum-DXF in Metern. Präfixe wie `D01$0$` trennen gleichnamige Layer der Quelldateien. Der JSON-Bericht ordnet Kennungen und Auslassungen den Dateien zu. Es findet keine dateiübergreifende Dublettensuche statt.

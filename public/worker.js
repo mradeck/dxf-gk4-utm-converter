@@ -2,6 +2,7 @@
 let runtime;
 let result;
 let loaded = false;
+let currentId;
 const status = (key) => postMessage({ type: "status", key });
 async function fetchBytes(url) {
   const response = await fetch(url);
@@ -58,6 +59,59 @@ self.onmessage = async ({ data }) => {
     }
     result = undefined;
     const py = await init();
+    if (data.type === "merge") {
+      const code = await fetch("./merge.py");
+      if (!code.ok) throw new Error("Missing merge module");
+      py.runPython(await code.text());
+      py.globals.set("merge_target", data.target);
+      py.runPython("merger = DrawingMerge(merge_target)");
+      for (const { file, grid, ...item } of data.items) {
+        try {
+          postMessage({ type: "progress", name: item.name });
+          if (file.size > 25 * 1024 * 1024) throw new Error("DXF limit: 25 MB");
+          py.FS.writeFile(
+            "/part.dxf",
+            new Uint8Array(await file.arrayBuffer()),
+          );
+          if (grid) {
+            if (grid.size > 256 * 1024 * 1024)
+              throw new Error("Grid limit: 256 MB");
+            py.FS.writeFile(
+              "/merge.gsb",
+              new Uint8Array(await grid.arrayBuffer()),
+            );
+          }
+          py.globals.set("merge_grid", grid ? "/merge.gsb" : "/BETA2007.gsb");
+          py.globals.set("merge_item", JSON.stringify(item));
+          py.runPython(
+            'merger.add("/part.dxf",json.loads(merge_item),merge_grid)\nimport gc\ngc.collect()',
+          );
+          py.FS.unlink("/part.dxf");
+          if (grid) py.FS.unlink("/merge.gsb");
+        } catch (e) {
+          throw new Error(item.name + " · " + e.message);
+        }
+      }
+      const report = JSON.parse(
+        py.runPython(
+          "merged, summary = merger.finish()\njson.dumps(summary, allow_nan=False)",
+        ),
+      );
+      postMessage({ type: "merged", output: py.globals.get("merged"), report });
+      return;
+    }
+    // Keep only one parsed CAD document in Wasm. Restore it lazily on file switches.
+    if (data.restore && currentId !== data.id) {
+      loaded = false;
+      py.FS.writeFile(
+        "/input.dxf",
+        new Uint8Array(await data.restore.arrayBuffer()),
+      );
+      py.runPython('_source, _audit = read_document("/input.dxf")');
+      py.FS.unlink("/input.dxf");
+      loaded = true;
+      currentId = data.id;
+    }
     if (data.type === "inspect" || data.type === "reinspect") {
       status("inspecting");
       if (data.type === "inspect") {
@@ -91,6 +145,7 @@ self.onmessage = async ({ data }) => {
         py.runPython("_viewer_inventory = None");
       }
       loaded = true;
+      currentId = data.id;
       postMessage({ type: "inventory", inventory });
       return;
     }
@@ -112,7 +167,7 @@ self.onmessage = async ({ data }) => {
     result = { report, output: py.globals.get("output") };
     if (data.grid) py.FS.unlink("/custom.gsb");
     py.runPython("report = None\noutput = None\nimport gc\ngc.collect()");
-    postMessage({ type: "result", report });
+    postMessage({ type: "result", report, output: result.output });
   } catch (error) {
     if (data.type !== "export") result = undefined;
     postMessage({ type: "error", message: String(error?.message || error) });
