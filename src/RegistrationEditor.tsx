@@ -29,7 +29,16 @@ const number = (s: string) =>
 const xy = (x: string, y: string): XY => [number(x), number(y)];
 const finite = (p: XY) => p.every(Number.isFinite);
 const distance = (a: XY, b: XY) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-const empty = { name: "", x: "", y: "", east: "", north: "", index: -1 };
+const empty = {
+  z: "",
+  height: "",
+  name: "",
+  x: "",
+  y: "",
+  east: "",
+  north: "",
+  index: -1,
+};
 function mark(
   group: L.LayerGroup,
   point: L.LatLngTuple,
@@ -77,7 +86,14 @@ export function RegistrationEditor({
   const [grid, setGrid] = useState(true);
   const current = useRef({ snap, busy });
   current.current = { snap, busy };
-  const { pairs, fixed } = value;
+  const { pairs, fixed, mode = "plan" } = value;
+  const withZ = mode !== "plan",
+    minimum = mode === "spatial" ? 3 : 2;
+  const sourceZ = number(draft.z),
+    targetZ = number(draft.height);
+  const heightsValid =
+    !withZ || (Number.isFinite(sourceZ) && Number.isFinite(targetZ));
+  const missing = pairs.some((p) => p.sourceZ == null || p.targetZ == null);
   const sx = xy(draft.x, draft.y),
     target = xy(draft.east, draft.north);
   const dirty = draft !== empty;
@@ -101,7 +117,7 @@ export function RegistrationEditor({
     return null;
   };
   const vertices = useMemo(() => {
-    const points: { p: XY; name: string; fp: boolean }[] = [];
+    const points: { p: XY; name: string; fp: boolean; z?: number }[] = [];
     if (!data) return points;
     const labels = data.previewMeta.flatMap((m, i) =>
       m.text && /^FP_POINTID/i.test(m.layer)
@@ -111,17 +127,28 @@ export function RegistrationEditor({
     data.previewMeta.forEach((m, i) => {
       if (m.text != null) return;
       const fp = m.type === "POINT" && /^FP$/i.test(m.layer);
-      for (const p of data.preview[i] as XY[]) {
+      for (const [j, p] of (data.preview[i] as XY[]).entries()) {
         const nearby = fp ? labels.filter((l) => distance(l.p, p) < 1) : [];
-        points.push({ p, name: nearby.length === 1 ? nearby[0].name : "", fp });
+        points.push({
+          p,
+          z: m.heights?.[j],
+          name: nearby.length === 1 ? nearby[0].name : "",
+          fp,
+        });
       }
     });
     return points;
   }, [data]);
   const monuments = vertices.filter((v) => v.fp);
-  function chooseSource(p: XY, name = "") {
+  function chooseSource(p: XY, name = "", z?: number) {
     if (current.current.busy) return;
-    setDraft((d) => ({ ...d, x: String(p[0]), y: String(p[1]), name }));
+    setDraft((d) => ({
+      ...d,
+      x: String(p[0]),
+      y: String(p[1]),
+      z: String(z ?? ""),
+      name,
+    }));
     pending(true);
   }
   const bounds = useMemo(() => {
@@ -219,6 +246,7 @@ export function RegistrationEditor({
       chooseSource(
         hit?.p ?? [origin[0] + e.latlng.lng, origin[1] + e.latlng.lat],
         hit?.name,
+        hit?.z,
       );
     });
     const resize = new ResizeObserver(() => {
@@ -336,7 +364,9 @@ export function RegistrationEditor({
     data.preview.forEach((pts, i) => {
       if (data.previewMeta[i].text != null) return;
       const path = pts
-        .map((p) => toMap(applyFit(fit, p as XY)))
+        .map((p, j) =>
+          toMap(applyFit(fit, p as XY, data.previewMeta[i].heights?.[j])),
+        )
         .filter((p): p is L.LatLngTuple => !!p);
       if (!path.length || path.length !== pts.length) return;
       const opts = { color: "#0863dc", weight: 2, interactive: false };
@@ -346,7 +376,7 @@ export function RegistrationEditor({
     });
     pairs.forEach((p) => {
       const a = toMap(p.target),
-        b = toMap(applyFit(fit, p.source));
+        b = toMap(applyFit(fit, p.source, p.sourceZ));
       if (a && b)
         L.polyline([a, b], {
           color: "#db5319",
@@ -364,16 +394,18 @@ export function RegistrationEditor({
     setError("");
   }
   function commit() {
-    if (!finite(sx) || !toMap(target)) return;
+    if (!heightsValid || !finite(sx) || !toMap(target)) return;
     const next = pairs.slice(),
       i = draft.index < 0 ? next.length : draft.index;
     next[i] = {
       name: draft.name.trim() || "P" + (i + 1),
       source: sx,
+      sourceZ: Number.isFinite(sourceZ) ? sourceZ : undefined,
+      targetZ: Number.isFinite(targetZ) ? targetZ : undefined,
       target,
       check: next[i]?.check ?? false,
     };
-    change({ pairs: next, fixed });
+    change({ pairs: next, fixed, mode });
     fitMap();
     clear();
   }
@@ -394,7 +426,10 @@ export function RegistrationEditor({
     setError("");
     map.current?.setView([lat, lon], 19);
   }
-  const field = (key: "x" | "y" | "east" | "north", title: string) => (
+  const field = (
+    key: "x" | "y" | "east" | "north" | "z" | "height",
+    title: string,
+  ) => (
     <label>
       {title}
       <input
@@ -434,11 +469,52 @@ export function RegistrationEditor({
       </header>
       <p>
         {t(
-          "Im Plan einen Punkt wählen, auf der Karte denselben Punkt anklicken und das Paar übernehmen. Alternativ die Koordinaten in Metern eingeben. Mindestens zwei weit auseinanderliegende Paare verwenden.",
-          "Pick a point on the drawing, click its match on the map and add the pair. Or type coordinates in metres. Use at least two widely spaced pairs.",
+          "Im Plan einen Punkt wählen, auf der Karte denselben Punkt anklicken und das Paar übernehmen. Alternativ die Koordinaten in Metern eingeben.",
+          "Pick a point on the drawing, click its match on the map and add the pair. Or type coordinates in metres.",
         )}
       </p>
       <fieldset disabled={busy}>
+        <div className="reg-tools">
+          <label>
+            {t("Transformation", "Transformation")}
+            <select
+              value={mode}
+              onChange={(e) =>
+                change({
+                  ...value,
+                  mode: e.target.value as Registration["mode"],
+                })
+              }
+            >
+              <option value="plan">
+                {t("2D · Z unverändert", "2D · preserve Z")}
+              </option>
+              <option value="offset">
+                {t("2D + Höhenversatz", "2D + height offset")}
+              </option>
+              <option value="spatial">3D-Helmert</option>
+            </select>
+          </label>
+        </div>
+        <p>
+          {mode === "spatial"
+            ? t(
+                "Mindestens drei nicht kollineare Paare. Maßstab und Drehung wirken auf alle drei Achsen.",
+                "At least three non-collinear pairs. Rotation and scale affect all axes.",
+              )
+            : t(
+                "Mindestens zwei weit auseinanderliegende Paare verwenden.",
+                "Use at least two widely spaced pairs.",
+              )}
+        </p>
+        {withZ && (
+          <p>
+            {t(
+              "Punktfang übernimmt das DXF-Z. Quellhöhe prüfen und gemessene Zielhöhe in Metern eintragen. Kartenklicks liefern keine Höhe. Auch Objekte mit Z = 0 werden transformiert.",
+              "Snap reads the DXF Z. Check the source height and enter measured target height in metres. Map clicks provide no height. Objects at Z = 0 are also transformed.",
+            )}
+          </p>
+        )}
         <div className="reg-tools">
           <label>
             <input
@@ -526,23 +602,25 @@ export function RegistrationEditor({
               <button
                 key={i}
                 className="secondary"
-                onClick={() => chooseSource(v.p, v.name)}
+                onClick={() => chooseSource(v.p, v.name, v.z)}
               >
                 {v.name || "FP #" + (i + 1)}
               </button>
             ))}
           </div>
         )}
-        <div className="reg-fields">
+        <div className={withZ ? "reg-fields xyz" : "reg-fields"}>
           {field("x", "X")}
           {field("y", "Y")}
+          {withZ && field("z", t("Quellhöhe Z (m)", "Source Z (m)"))}
           {field("east", t("Ostwert", "Easting"))}
           {field("north", t("Nordwert", "Northing"))}
+          {withZ && field("height", t("Zielhöhe Z (m)", "Target Z (m)"))}
         </div>
         <div className="reg-tools">
           <button
             className="primary"
-            disabled={!finite(sx) || !toMap(target)}
+            disabled={!heightsValid || !finite(sx) || !toMap(target)}
             onClick={commit}
           >
             {draft.index < 0
@@ -571,9 +649,10 @@ export function RegistrationEditor({
               <thead>
                 <tr>
                   <th>ID</th>
-                  <th>X / Y</th>
+                  <th>{withZ ? "X / Y / Z" : "X / Y"}</th>
                   <th>{crs}</th>
-                  <th>{t("Restfehler", "Residual")}</th>
+                  <th>{t("Lage (m)", "XY (m)")}</th>
+                  {withZ && <th>ΔZ (m)</th>}
                   <th>{t("Nur Kontrolle", "Check only")}</th>
                   <th />
                 </tr>
@@ -589,9 +668,19 @@ export function RegistrationEditor({
                         {v[0].toFixed(3)}
                         <br />
                         {v[1].toFixed(3)}
+                        {withZ && (
+                          <>
+                            <br />Z{" "}
+                            {(j === 0 ? p.sourceZ : p.targetZ)?.toFixed(3) ??
+                              "—"}
+                          </>
+                        )}
                       </td>
                     ))}
-                    <td>{fit ? fit.residuals[i].toFixed(3) + " m" : "—"}</td>
+                    <td>{fit ? fit.residuals[i].toFixed(3) : "—"}</td>
+                    {withZ && (
+                      <td>{fit?.heightResiduals?.[i].toFixed(3) ?? "—"}</td>
+                    )}
                     <td>
                       <input
                         aria-label={"Check " + (i + 1)}
@@ -601,6 +690,7 @@ export function RegistrationEditor({
                         onChange={() =>
                           change({
                             fixed,
+                            mode,
                             pairs: pairs.map((q, j) =>
                               i === j ? { ...q, check: !q.check } : q,
                             ),
@@ -617,6 +707,8 @@ export function RegistrationEditor({
                           pending(true);
                           setDraft({
                             name: p.name,
+                            z: String(p.sourceZ ?? ""),
+                            height: String(p.targetZ ?? ""),
                             index: i,
                             x: String(p.source[0]),
                             y: String(p.source[1]),
@@ -634,6 +726,7 @@ export function RegistrationEditor({
                         onClick={() =>
                           change({
                             fixed,
+                            mode,
                             pairs: pairs.filter((_, j) => i !== j),
                           })
                         }
@@ -652,7 +745,7 @@ export function RegistrationEditor({
             <input
               type="checkbox"
               checked={fixed}
-              onChange={(e) => change({ pairs, fixed: e.target.checked })}
+              onChange={(e) => change({ pairs, mode, fixed: e.target.checked })}
             />
             {t("Maßstab 1:1 festhalten", "Lock scale at 1:1")}
           </label>
@@ -664,8 +757,21 @@ export function RegistrationEditor({
                 {count} {t("Passpunkte", "control points")}
               </b>{" "}
               · {t("Maßstab", "Scale")} {fit.scale.toFixed(7)} ·{" "}
-              {t("Drehung", "Rotation")} {fit.rotationDegrees.toFixed(4)}° · RMS{" "}
-              {fit.rms.toFixed(3)} m
+              {mode !== "spatial" && (
+                <>
+                  {t("Drehung", "Rotation")} {fit.rotationDegrees.toFixed(4)}°
+                  ·{" "}
+                </>
+              )}{" "}
+              RMS XY {fit.rms.toFixed(3)} m
+              {withZ && <> · RMS Z {fit.heightRms?.toFixed(3)} m</>}
+              {mode === "offset" && (
+                <>
+                  {" "}
+                  · {t("Höhenversatz", "Height offset")}{" "}
+                  {(fit.targetHeight - fit.sourceHeight).toFixed(3)} m
+                </>
+              )}
               {Math.abs(fit.scale - 1) > 0.01 && (
                 <p>
                   {t(
@@ -674,21 +780,28 @@ export function RegistrationEditor({
                   )}
                 </p>
               )}
-              {count === 2 && pairs.length === 2 && (
+              {count === pairs.length && (
                 <p>
                   {t(
-                    "Zwei Punkte liefern keine unabhängige Lagekontrolle. Einen weiteren Punkt prüfen.",
-                    "Two points provide no independent position check. Verify another point.",
+                    "Für eine unabhängige Prüfung ein weiteres Paar als Kontrollpunkt markieren.",
+                    "Reserve another pair for an independent check.",
                   )}
                 </p>
               )}
             </>
-          ) : count < 2 ? (
+          ) : withZ && missing ? (
+            t(
+              "Fehlende Höhen über den Stift ergänzen.",
+              "Edit pairs to fill missing heights.",
+            )
+          ) : count < minimum ? (
             t(
               "Noch mindestens " +
-                (2 - count) +
+                (minimum - count) +
                 " Passpunktpaar(e) erforderlich.",
-              "At least " + (2 - count) + " more control pair(s) required.",
+              "At least " +
+                (minimum - count) +
+                " more control pair(s) required.",
             )
           ) : (
             t(
@@ -699,8 +812,8 @@ export function RegistrationEditor({
         </div>
         <small>
           {t(
-            "Kartenklicks sind Näherungen. Für genaue Ergebnisse vermessene Zielkoordinaten verwenden. Z bleibt unverändert. Aktive Kartendienste erhalten IP und Kartenausschnitt.",
-            "Map clicks are approximate. Use surveyed targets for precision. Z is preserved. Active map providers receive your IP and visible extent.",
+            "Kartenklicks sind Näherungen. Für genaue Ergebnisse vermessene Zielkoordinaten verwenden. Aktive Kartendienste erhalten IP und Kartenausschnitt.",
+            "Map clicks are approximate. Use surveyed targets for precision. Active map providers receive your IP and visible extent.",
           )}
         </small>
       </fieldset>

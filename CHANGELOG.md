@@ -1,5 +1,9 @@
 # Changelog
 
+## 26.20.3 — 2026-12-16
+
+- Local XYZ control points, mean height offset and spatial Helmert fit with separate horizontal and vertical residuals.
+
 ## 26.20.2 — 2026-12-16
 
 - Georeference local XY drawings with control pairs, a map overlay, independent check points and a registration report.

@@ -1,4 +1,4 @@
-"""Horizontal DXF transformation. Same engine runs in CPython tests and Pyodide.
+"""Projected DXF conversion and local XYZ registration. Same engine runs in CPython tests and Pyodide.
 
 Entity failures are omitted atomically and listed in the inspection report.
 Export is a NEW model-space drawing, not a lossless CAD document migration.
@@ -22,7 +22,7 @@ from pyproj import Transformer, network
 from preflight import read_document, inspect_document, issue, QGIS_SYMBOL, SYSTEMS, plausible_bounds, LABELS
 
 network.set_network_enabled(False)
-VERSION = "26.20.2"
+VERSION = "26.20.3"
 LIMIT = 1_000_000
 SUPPORTED = {"POINT", "LINE", "LWPOLYLINE", "POLYLINE", "CIRCLE", "ARC", "ELLIPSE", "SPLINE", "3DFACE", "SOLID", "TRACE", "MESH", "TEXT", "MTEXT", "HATCH", "INSERT", "DIMENSION", "ARC_DIMENSION", "LARGE_RADIAL_DIMENSION", "MULTILEADER", "MLEADER"}
 
@@ -39,23 +39,42 @@ def local_transform(fit, target):
     if not fit or fit.get("targetCRS") != f"EPSG:{SYSTEMS[target]['code']}":
         raise ValueError("Missing control points or target CRS mismatch.")
     pairs = [p for p in fit["pairs"] if not p["check"]]
-    if len(pairs) < 2:
-        raise ValueError("At least two independent control points required.")
+    mode = fit.get("mode", "plan")
+    if mode not in ("plan", "offset", "spatial"):
+        raise ValueError("Unknown registration mode.")
+    if len(pairs) < (3 if mode == "spatial" else 2):
+        raise ValueError("More independent control points required.")
     for side in ("source", "target"):
-        if len({tuple(p[side]) for p in pairs}) != len(pairs):
+        if mode != "plan" and any(p.get(side+"Z") is None or not math.isfinite(p[side+"Z"]) for p in fit["pairs"]):
+            raise ValueError("Missing or invalid height.")
+        if len({(*p[side], p[side+"Z"] if mode == "spatial" else 0) for p in pairs}) != len(pairs):
             raise ValueError("Duplicate control point.")
     for p in fit["pairs"]:
-        x,y = p["target"]
-        if not plausible_bounds(target, (x,y,x,y)):
+        x, y = p["target"]
+        if not plausible_bounds(target, (x, y, x, y)):
             raise ValueError("Control point outside target CRS range.")
-    a,b = fit["a"],fit["b"]
-    sx,sy = fit["sourceCenter"]
-    tx,ty = fit["targetCenter"]
-    if not all(math.isfinite(v) for v in (a,b,sx,sy,tx,ty)) or math.hypot(a,b) < 1e-10:
-        raise ValueError("Degenerate similarity transform.")
+    sx, sy = fit["sourceCenter"]
+    tx, ty = fit["targetCenter"]
+    sz = fit["sourceHeight"] if mode != "plan" else 0
+    tz = fit["targetHeight"] if mode != "plan" else 0
+    if mode == "spatial":
+        matrix = fit["matrix"]
+        rows = [Vec3(row) for row in matrix]
+        scale = rows[0].magnitude
+        if (scale < 1e-10 or any(not math.isclose(r.magnitude, scale) for r in rows)
+                or not math.isclose(rows[0].cross(rows[1]).dot(rows[2]), scale**3)):
+            raise ValueError("Invalid spatial similarity.")
+    else:
+        a, b = fit["a"], fit["b"]
+        if math.hypot(a, b) < 1e-10:
+            raise ValueError("Degenerate similarity transform.")
+        matrix = [[a,-b,0], [b,a,0], [0,0,1]]
+    if not all(math.isfinite(v) for v in (sx,sy,sz,tx,ty,tz,*sum(matrix, []))):
+        raise ValueError("Non-finite similarity transform.")
+    coefficients = " ".join(f"+s{i+1}{j+1}={matrix[i][j]}" for i in range(3) for j in range(3))
     return Transformer.from_pipeline(
-        f"+proj=pipeline +step +proj=affine +xoff={-sx} +yoff={-sy} "
-        f"+step +proj=affine +s11={a} +s12={-b} +s21={b} +s22={a} +xoff={tx} +yoff={ty}")
+        f"+proj=pipeline +step +proj=affine +xoff={-sx} +yoff={-sy} +zoff={-sz} "
+        f"+step +proj=affine {coefficients} +xoff={tx} +yoff={ty} +zoff={tz}")
 
 
 def nearest_aci(true_color):
@@ -180,7 +199,8 @@ def source_preview(source, inventory, grid):
                 if not all(math.isfinite(x+y) and abs(y)<=85 and abs(x)<=180 for x,y in mapped):
                     mapped = []
             metadata.append({**{k:row[k] for k in ("id","layer","handle","type")},
-                             "color":preview_color(source,e),"text":label})
+                             "color":preview_color(source,e),"text":label,
+                             **({"heights":[p.z for p in pts]} if key == "local" else {})})
             drawing.append([[p.x,p.y] for p in pts])
             geographic.append(mapped)
         except Exception:
@@ -237,8 +257,12 @@ class Conversion:
         # Full source coordinates required. Prevent swapped axes, local drawings and the other system.
         if not plausible_bounds(self.system, (p.x,p.y,p.x,p.y)):
             raise ValueError(f"Coordinates do not look like {LABELS[self.system]}.")
-        x, y = self.tr.transform(p.x, p.y, errcheck=True)
-        if not math.isfinite(x + y):
+        if self.system == "local":
+            x, y, z = self.tr.transform(p.x, p.y, p.z, errcheck=True)
+        else:
+            x, y = self.tr.transform(p.x, p.y, errcheck=True)
+            z = p.z
+        if not math.isfinite(x + y + z):
             raise ValueError("Point outside transformation grid.")
         self.count += 1
         if self.count > LIMIT:
@@ -246,8 +270,8 @@ class Conversion:
         for b, xx, yy in [(self.input_bounds, p.x, p.y), (self.output_bounds, x, y)]:
             b[0], b[1], b[2], b[3] = min(b[0], xx), min(b[1], yy), max(b[2], xx), max(b[3], yy)
         if len(self.samples) < 5:
-            self.samples.append({"source": list(p), "target": [x, y, p.z]})
-        return Vec3(x, y, p.z)
+            self.samples.append({"source": list(p), "target": [x, y, z]})
+        return Vec3(x, y, z)
 
     def line_points(self, points):
         points = iter(points)
@@ -280,13 +304,18 @@ class Conversion:
     def local_matrix(self, anchor):
         p = Vec3(anchor)
         q = self.point(p)
+        if self.system == "local" and self.options["registration"].get("mode") == "spatial":
+            # DXF uses row vectors. Apply the same centered similarity to text and hatches.
+            m = self.options["registration"]["matrix"]
+            rotation = Matrix44(*([*col, 0] for col in zip(*m)), [0, 0, 0, 1])
+            return Matrix44.chain(Matrix44.translate(-p.x, -p.y, -p.z), rotation, Matrix44.translate(*q))
         # Symmetric numerical derivative avoids cancellation of million-metre coordinates.
         xp = self.point(p + Vec3(1, 0, 0))
         xm = self.point(p - Vec3(1, 0, 0))
         dx = (xp - xm) / 2
         scale = math.hypot(dx.x, dx.y)
         angle = math.atan2(dx.y, dx.x)
-        return Matrix44.chain(Matrix44.translate(-p.x, -p.y, -p.z), Matrix44.scale(scale, scale, 1), Matrix44.z_rotate(angle), Matrix44.translate(q.x, q.y, p.z))
+        return Matrix44.chain(Matrix44.translate(-p.x, -p.y, -p.z), Matrix44.scale(scale, scale, 1), Matrix44.z_rotate(angle), Matrix44.translate(*q))
 
     def style(self, e):
         return {key: value for key, value in e.graphic_properties().items() if key in {"layer", "color", "true_color", "linetype", "lineweight", "ltscale", "invisible", "transparency"}}
@@ -429,7 +458,7 @@ class Conversion:
                         raise ValueError("Text too large for local conformal approximation.")
             e.transform(matrix)
             self.msp.add_entity(self.clean(e))
-            self.display([e.dxf.insert], e.plain_text())
+            self.display([e.ocs().to_wcs(e.dxf.insert) if typ == "TEXT" else e.dxf.insert], e.plain_text())
             self.warnings["text"] += 1
         elif typ == "3DFACE":
             pts = [self.point(e.dxf.get(f"vtx{i}")) for i in range(4)]
@@ -467,7 +496,7 @@ class Conversion:
             e.dxf.associative = 0
             e.seeds = []
             for pts, flags in boundaries:
-                e.paths.add_polyline_path([(p.x, p.y) for p in pts], is_closed=True, flags=flags)
+                e.paths.add_polyline_path([tuple(e.ocs().from_wcs(p))[:2] for p in pts], is_closed=True, flags=flags)
                 self.display(pts)
             self.msp.add_entity(self.clean(e))
             self.warnings["hatches"] += 1
@@ -550,7 +579,10 @@ def process_document(source, grid, tolerance=0.005, options=None, audit=None):
     report["operation"] = conversion.tr.definition
     if source_key == "local":
         report["registration"] = options["registration"]
-        report["axisOrder"] = "Source local X/Y, target easting/northing"
+        mode = options["registration"].get("mode", "plan")
+        if mode != "plan":
+            report["height"] = "Spatial XYZ similarity" if mode == "spatial" else "Mean control point height offset"
+        report["axisOrder"] = "Source local X/Y/Z, target easting/northing/height (m)"
         report["grid"] = None  # DHDN grid used only for the basemap preview.
     output = None
     if not report["blockers"]:

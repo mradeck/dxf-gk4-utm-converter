@@ -287,3 +287,36 @@ def test_local_control_points(tmp_path):
     options["direction"] = "local-gk4"
     with pytest.raises(ValueError, match="mismatch"):
         process_file(path, GRID, options=options)
+
+
+@pytest.mark.parametrize("spatial", [False, True])
+def test_local_height_export(tmp_path, spatial):
+    doc = ezdxf.new("R2018")
+    doc.units = 6
+    m = doc.modelspace()
+    m.add_point((1, 2, 3))
+    m.add_text("Test", dxfattribs={"insert": (1, 2, 3), "height": 1})
+    path = tmp_path / "local.dxf"
+    doc.saveas(path)
+    c, s = (0.8, 0.6) if spatial else (1, 0)
+    def target(x, y, z):
+        return (691000 + x, 5350000 + c*y - s*z, 500 + s*y + c*z)
+    pairs = []
+    for x, y in [(10, 0), (0, 10), (-10, -10)]:
+        u, v, w = target(x, y, 0)
+        pairs.append(dict(source=[x,y], sourceZ=0, target=[u,v], targetZ=w, check=False))
+    fit = dict(mode="spatial" if spatial else "offset", matrix=[[1,0,0],[0,c,-s],[0,s,c]],
+               sourceCenter=[0,0], targetCenter=[691000,5350000], a=1, b=0,
+               sourceHeight=0, targetHeight=500, targetCRS="EPSG:25832", pairs=pairs)
+    options = dict(registration=fit, direction="local-utm")
+    report, out = process_file(path, GRID, options=options)
+    assert not report["blockers"] and not report["failedSources"]
+    result = ezdxf.read(io.StringIO(out)).modelspace()
+    point = result.query("POINT").first
+    label = result.query("TEXT").first
+    expected = pytest.approx(target(1,2,3), abs=1e-7)
+    assert tuple(point.dxf.location) == expected
+    assert tuple(label.ocs().to_wcs(label.dxf.insert)) == expected
+    del pairs[0]["targetZ"]
+    with pytest.raises(ValueError, match="height"):
+        process_file(path, GRID, options=options)

@@ -4,7 +4,7 @@
 
 [Open app](https://dxf-coordinate-forge.netlify.app/) · [Public source](https://github.com/mradeck/dxf-gk4-utm-converter)
 
-Inspect and clean DXF model space in the browser. Choose source and target independently from 78 projected systems in [catalog.json](catalog.json). X is easting, Y is northing in metres and Z is unchanged.
+Inspect and clean DXF model space in the browser. Choose source and target independently from 78 projected systems in [catalog.json](catalog.json). X is easting, Y is northing in metres and Z is unchanged by default.
 
 ## Run
 
@@ -22,7 +22,9 @@ The filename and model-space coordinate ranges suggest a source. Verify the sugg
 
 ### Local XY drawings
 
-In step 02 choose Local XY and the projected target before pairing points. Filenames containing `lok_KS` suggest this mode. Pick the same point in the drawing and on the map, or enter measured coordinates in metres. Add at least two well-separated pairs. The 2D similarity estimates translation, rotation and uniform scale. Lock scale to 1 if appropriate. Heights stay unchanged.
+In step 02 choose Local XY and the projected target before pairing points. Filenames containing `lok_KS` suggest this mode. Pick the same point in the drawing and on the map, or enter measured coordinates in metres. Add at least two well-separated pairs. The 2D similarity estimates translation, rotation and uniform scale. Lock scale to 1 if appropriate. The default 2D mode preserves heights.
+
+For **2D + height offset**, enter both heights for each pair. The mean target minus source height shifts all elevations, including zero. **3D-Helmert** requires at least three non-collinear XYZ pairs and fits a spatial rotation, translation and uniform scale. Use widely distributed controls. Snapping reads the DXF elevation. Enter surveyed target heights in metres using a consistent reference. Map clicks provide XY only. Neither mode performs a vertical datum conversion. ΔZ is fitted minus measured height. RMS XY and RMS Z exclude check points.
 
 Check the overlay and reserve a third point as a check. Its error is excluded from the fit and RMS. Two pairs alone can fit perfectly even at the wrong location. Map clicks are approximate. Changing the target clears the pairs. Export the DXF and JSON report to retain the result and control data.
 
@@ -86,7 +88,7 @@ GitHub Actions (`.github/workflows/tests.yml`) runs the build, the Python tests 
 
 ## Versioning
 
-Display: `Jahr.Push.Iteration` → `26.20.2` (two-digit year · running number of the GitHub push to `main` in that year · local iteration). npm: `26.20.2`.
+Display: `Jahr.Push.Iteration` → `26.20.3` (two-digit year · running number of the GitHub push to `main` in that year · local iteration). npm: `26.20.3`.
 
 Until 26.11.16.0 the scheme was `YY.MM.feature.fix`.
 

@@ -70,7 +70,7 @@ type Report = Preview & {
   samples: { source: number[]; target: number[] }[];
 };
 type Direction = string;
-const VERSION = "26.20.2";
+const VERSION = "26.20.3";
 const authority =
   "https://www.ldbv.bayern.de/vermessung/utm_umstellung/trans_geofach.html";
 const dict = {
@@ -636,8 +636,8 @@ function App() {
     !localMode && (from.shift === "grid") !== (to.shift === "grid");
   const methodNote = localMode
     ? lang === "de"
-      ? "2D-Helmert-Transformation aus Passpunkten · Z unverändert."
-      : "2D similarity from control points · Z preserved."
+      ? "Passpunkte und Höhenmodus in Schritt 02 prüfen."
+      : "Check control points and height mode in step 02."
     : lang === "de"
       ? "Horizontale Transformation · Z unverändert. DB_REF über sieben Parameter. Historische Systeme können im Meterbereich abweichen."
       : "Horizontal transformation · Z unchanged. Seven parameters for DB_REF. Historical systems may differ by metres.";
@@ -728,7 +728,13 @@ function App() {
               </span>
               <span>
                 <Check size={15} />
-                {t.height}
+                {localMode && registration.mode === "spatial"
+                  ? "3D-Helmert"
+                  : localMode && registration.mode === "offset"
+                    ? lang === "de"
+                      ? "Z mit Höhenversatz"
+                      : "Z offset"
+                    : t.height}
               </span>
             </div>
           </div>
@@ -1001,10 +1007,15 @@ function App() {
                       ? "Offenes Paar übernehmen oder abbrechen."
                       : "Add or cancel the pending pair."
                     : fit
-                      ? "RMS " + fit.rms.toFixed(3) + " m"
+                      ? "RMS XY " +
+                        fit.rms.toFixed(3) +
+                        " m" +
+                        (fit.heightRms != null
+                          ? " · RMS Z " + fit.heightRms.toFixed(3) + " m"
+                          : "")
                       : lang === "de"
-                        ? "Zuerst in Schritt 02 mindestens zwei Passpunkte zuordnen."
-                        : "First match at least two points in step 02."}
+                        ? "Passpunkte in Schritt 02 vervollständigen."
+                        : "Complete control points in step 02."}
                 </p>
               )}
               <button

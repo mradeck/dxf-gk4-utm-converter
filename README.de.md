@@ -13,7 +13,9 @@ Die App prüft und bereinigt DXF-Dateien lokal im Browser. Quelle und Ziel sind 
 
 ## Lokale Zeichnungen
 
-In Schritt 02 „Lokales XY · Passpunkte“ und das Zielsystem wählen. Bei `lok_KS` im Dateinamen wird dieser Modus vorgeschlagen. Links im Plan und rechts auf der Karte denselben Punkt wählen oder vermessene Koordinaten in Metern eingeben. Mindestens zwei weit auseinanderliegende Paare übernehmen. Die 2D-Helmert-Transformation bestimmt Verschiebung, Drehung und einen einheitlichen Maßstab. Der Maßstab lässt sich auf 1 festhalten. Höhen bleiben unverändert.
+In Schritt 02 „Lokales XY · Passpunkte“ und das Zielsystem wählen. Bei `lok_KS` im Dateinamen wird dieser Modus vorgeschlagen. Links im Plan und rechts auf der Karte denselben Punkt wählen oder vermessene Koordinaten in Metern eingeben. Mindestens zwei weit auseinanderliegende Paare übernehmen. Die 2D-Helmert-Transformation bestimmt Verschiebung, Drehung und einen einheitlichen Maßstab. Der Maßstab lässt sich auf 1 festhalten. Im voreingestellten 2D-Modus bleiben Höhen unverändert.
+
+Für **2D + Höhenversatz** beide Höhen je Paar angeben. Der Mittelwert aus Zielhöhe minus Quellhöhe verschiebt alle Höhen, auch Z = 0. **3D-Helmert** bestimmt räumliche Drehung, Verschiebung und einheitlichen Maßstab aus mindestens drei nicht kollinearen XYZ-Paaren. Möglichst gut verteilte Punkte verwenden. Der Punktfang liest die DXF-Höhe. Gemessene Zielhöhen in Metern mit einheitlichem Höhenbezug eintragen. Kartenklicks liefern nur XY. Beide Verfahren führen keinen Höhenbezugswechsel aus. ΔZ entspricht berechneter minus gemessener Höhe. RMS XY und RMS Z schließen Kontrollpunkte aus.
 
 Vorschau prüfen und möglichst ein drittes Paar mit „Nur Kontrolle“ zurückhalten. Seine Abweichung geht weder in die Berechnung noch in den RMS ein. Zwei Paare können auch bei falscher Lage perfekt passen. Kartenklicks sind Näherungen. Ein Zielwechsel löscht die Zuordnung. DXF und JSON-Bericht herunterladen, um Ergebnis und Passpunkte zu sichern.
 

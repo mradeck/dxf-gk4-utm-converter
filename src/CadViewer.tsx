@@ -24,6 +24,7 @@ export type Preview = {
     type: string;
     layer: string;
     color: string | null;
+    heights?: number[];
     text?: string | null;
   }[];
   previewLimited: boolean;
