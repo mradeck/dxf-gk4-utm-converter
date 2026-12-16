@@ -88,7 +88,7 @@ GitHub Actions (`.github/workflows/tests.yml`) runs the build, the Python tests 
 
 ## Versioning
 
-Display: `Jahr.Push.Iteration` → `26.21.4` (two-digit year · running number of the GitHub push to `main` in that year · local iteration). npm: `26.21.4`.
+Display: `Jahr.Push.Iteration` → `26.22.1` (two-digit year · running number of the GitHub push to `main` in that year · local iteration). npm: `26.22.1`.
 
 Until 26.11.16.0 the scheme was `YY.MM.feature.fix`.
 

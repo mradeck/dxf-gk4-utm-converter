@@ -1,5 +1,9 @@
 # Changelog
 
+## 26.22.1 — 2026-12-16
+
+- Compare and merge drawings, retain the viewport when toggling visibility and inspect DXF layer names, lengths and areas on hover.
+
 ## 26.21.2 — 2026-12-16
 
 - Compare multiple DXFs in the viewer, switch between file selections and merge into one projected R2018 drawing.
