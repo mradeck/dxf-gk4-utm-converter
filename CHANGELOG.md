@@ -1,5 +1,9 @@
 # Changelog
 
+## 26.20.2 — 2026-12-16
+
+- Georeference local XY drawings with control pairs, a map overlay, independent check points and a registration report.
+
 ## 26.20.1 — 2026-12-16
 
 - Map for spatial groups and outliers, adjustable coordinate grid in both viewers and more space beside layer counts.

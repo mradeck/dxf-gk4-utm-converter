@@ -1,3 +1,5 @@
+import { RegistrationEditor } from "./RegistrationEditor";
+import { solve, type Registration } from "./controlPoints";
 import { systems, fileDirection } from "./crs";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -68,7 +70,7 @@ type Report = Preview & {
   samples: { source: number[]; target: number[] }[];
 };
 type Direction = string;
-const VERSION = "26.20.1";
+const VERSION = "26.20.2";
 const authority =
   "https://www.ldbv.bayern.de/vermessung/utm_umstellung/trans_geofach.html";
 const dict = {
@@ -157,7 +159,7 @@ const dict = {
     toleranceHelp:
       "Bögen, Kreise, Splines und Polylinien werden als 3D-Polylinien exportiert. Die Einstellung steuert die Segmentierung (Standard 5 mm); sie ist keine Aussage zur absoluten Lagegenauigkeit. Geraden werden bei Bedarf zusätzlich unterteilt. Flächen und Netze behalten ihre Topologie; ihre Innenflächen werden nicht verdichtet.",
     fileHelp:
-      "Vollständige Meterkoordinaten mit X als Ostwert und Y als Nordwert. Lokale Systeme vorab georeferenzieren.",
+      "Vollständige Meterkoordinaten mit X als Ostwert und Y als Nordwert. Lokale Systeme in Schritt 02 über Passpunkte zuordnen.",
     crsHelp:
       "UTM mit oder ohne Zonenpräfix auswählen. DB_REF explizit wählen. Keine Höhenumrechnung.",
     limits:
@@ -270,7 +272,7 @@ const dict = {
     toleranceHelp:
       "Arcs, circles, splines and polylines are exported as 3D polylines. This setting controls segmentation (default 5 mm), not absolute positional accuracy. Lines are subdivided where needed. Faces and meshes retain their topology; their interiors are not densified.",
     fileHelp:
-      "Use metres, X east and Y north. Georeference local coordinates first.",
+      "Use metres, X east and Y north. Match local coordinates using control points in step 02.",
     crsHelp:
       "UTM mit oder ohne Zonenpräfix auswählen. DB_REF explizit wählen. Keine Höhenumrechnung.",
     limits:
@@ -398,6 +400,16 @@ function App() {
   const [report, setReport] = useState<Report | null>(null);
   const [inventory, setInventory] = useState<Inventory | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
+  const [registration, setRegistration] = useState<Registration>({
+    pairs: [],
+    fixed: false,
+  });
+  const [pendingPair, setPendingPair] = useState(false);
+  const fit = useMemo(() => solve(registration), [registration]);
+  function resetRegistration() {
+    setRegistration({ pairs: [], fixed: false });
+    setPendingPair(false);
+  }
   const [inventoryKey, setInventoryKey] = useState(0);
   const selected = useMemo(
     () => (inventory && selection ? selectedEntries(inventory, selection) : []),
@@ -502,6 +514,7 @@ function App() {
   }
   async function inspect(useDemo = false, chosen: File | null = file) {
     invalidate();
+    resetRegistration();
     setInventory(null);
     setSelection(null);
     if (!chosen && !useDemo) {
@@ -539,11 +552,14 @@ function App() {
     invalidate();
     setBusy(true);
     setStage("inspecting");
+    if (direction !== inventory?.crs.direction) resetRegistration();
+    else setPendingPair(false);
     getWorker().postMessage({ type: "reinspect", distance, direction });
   }
   async function run() {
     invalidate();
     if (!inventory || !selection || !selected.length) return;
+    if (localMode && (!fit || pendingPair)) return;
     if (!inventory.crs.direction) {
       setError(t.noCrs);
       return;
@@ -569,6 +585,8 @@ function App() {
             excludePoints: selection.excludePoints,
             symbolsAsPoints: selection.symbolsAsPoints,
             direction: inventory.crs.direction,
+            registration:
+              localMode && fit ? { ...fit, targetCRS: to.epsg } : undefined,
             dxfVersion,
           },
         },
@@ -613,9 +631,14 @@ function App() {
   const direction: Direction =
     report?.direction ?? inventory?.crs.direction ?? "gk4-utm";
   const [from, to] = direction.split("-").map((k) => systems[k]);
-  const needsGrid = (from.shift === "grid") !== (to.shift === "grid");
-  const methodNote =
-    lang === "de"
+  const localMode = direction.startsWith("local-");
+  const needsGrid =
+    !localMode && (from.shift === "grid") !== (to.shift === "grid");
+  const methodNote = localMode
+    ? lang === "de"
+      ? "2D-Helmert-Transformation aus Passpunkten · Z unverändert."
+      : "2D similarity from control points · Z preserved."
+    : lang === "de"
       ? "Horizontale Transformation · Z unverändert. DB_REF über sieben Parameter. Historische Systeme können im Meterbereich abweichen."
       : "Horizontal transformation · Z unchanged. Seven parameters for DB_REF. Historical systems may differ by metres.";
   return (
@@ -714,13 +737,21 @@ function App() {
               <span className="crs-dot" />
               <div>
                 <small>{t.source}</small>
-                <strong>{from.name}</strong>
+                <strong>
+                  {localMode && lang === "de" ? "Lokales System" : from.name}
+                </strong>
                 <code>{from.epsg}</code>
               </div>
             </div>
             <div className="crs-link">
               <ArrowDownToLine size={18} />
-              <span>NTv2 · PROJ</span>
+              <span>
+                {localMode
+                  ? lang === "de"
+                    ? "Passpunkte"
+                    : "Control points"
+                  : "NTv2 · PROJ"}
+              </span>
               <Info title={t.method}>{t.crsHelp}</Info>
             </div>
             <div className="crs-row">
@@ -833,6 +864,7 @@ function App() {
                 onReinspect={reinspect}
                 onTarget={(direction) => {
                   invalidate();
+                  resetRegistration();
                   setInventory({
                     ...inventory,
                     crs: { ...inventory.crs, direction },
@@ -842,7 +874,28 @@ function App() {
                   setSelection(v);
                   invalidate();
                 }}
-              />
+              >
+                {localMode && (
+                  <RegistrationEditor
+                    key={to.epsg}
+                    data={inventory.viewer}
+                    crs={to.epsg}
+                    de={lang === "de"}
+                    busy={busy}
+                    settings={{ osm, setOsm }}
+                    value={registration}
+                    fit={fit}
+                    change={(r) => {
+                      invalidate();
+                      setRegistration(r);
+                    }}
+                    pending={(v) => {
+                      if (v) invalidate();
+                      setPendingPair(v);
+                    }}
+                  />
+                )}
+              </PreflightPanel>
             ) : (
               <section className="panel preflight" id="step-2">
                 <h2>
@@ -941,9 +994,27 @@ function App() {
                 <option value="R2000">DXF R2000 · AutoCAD 2000</option>
               </select>
               {!inventory && <p className="fine">{t.lockedTransform}</p>}
+              {localMode && (
+                <p className="fine">
+                  {pendingPair
+                    ? lang === "de"
+                      ? "Offenes Paar übernehmen oder abbrechen."
+                      : "Add or cancel the pending pair."
+                    : fit
+                      ? "RMS " + fit.rms.toFixed(3) + " m"
+                      : lang === "de"
+                        ? "Zuerst in Schritt 02 mindestens zwei Passpunkte zuordnen."
+                        : "First match at least two points in step 02."}
+                </p>
+              )}
               <button
                 className="primary analyze"
-                disabled={busy || !inventory || !selected.length}
+                disabled={
+                  busy ||
+                  !inventory ||
+                  !selected.length ||
+                  (localMode && (!fit || pendingPair))
+                }
                 onClick={() => run()}
               >
                 {busy ? (

@@ -257,3 +257,33 @@ def test_db_ref_and_catalog():
         xy = make_transform(GRID, "utm-"+key).transform(691000,5349700,errcheck=True)
         back = make_transform(GRID, key+"-utm").transform(*xy,errcheck=True)
         assert back == pytest.approx((691000,5349700),abs=.01), key
+
+
+def test_local_control_points(tmp_path):
+    doc = ezdxf.new("R2018")
+    doc.units = 6
+    doc.modelspace().add_point((1, -3, 42))
+    path = tmp_path / "local.dxf"
+    doc.saveas(path)
+    options = {"direction": "local-utm"}
+    with pytest.raises(ValueError, match="Missing control points"):
+        process_file(path, GRID, options=options)
+    fit = {
+        "targetCRS": "EPSG:25832", "a": 0, "b": 2,
+        "sourceCenter": [0, 0], "targetCenter": [691000, 5350000],
+        "pairs": [{"source": [x, 0], "target": [691000, 5350000 + 2*x], "check": False}
+                  for x in (-10, 10)],
+    }
+    options["registration"] = fit
+    report, out = process_file(path, GRID, options=options)
+    assert not report["blockers"]
+    assert report["registration"] == fit
+    assert report["grid"] is None
+    point = ezdxf.read(io.StringIO(out)).modelspace().query("POINT").first
+    assert tuple(point.dxf.location) == pytest.approx((691006, 5350002, 42), abs=1e-7)
+    fit["pairs"][1]["check"] = True
+    with pytest.raises(ValueError, match="independent"):
+        process_file(path, GRID, options=options)
+    options["direction"] = "local-gk4"
+    with pytest.raises(ValueError, match="mismatch"):
+        process_file(path, GRID, options=options)

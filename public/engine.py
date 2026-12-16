@@ -22,13 +22,40 @@ from pyproj import Transformer, network
 from preflight import read_document, inspect_document, issue, QGIS_SYMBOL, SYSTEMS, plausible_bounds, LABELS
 
 network.set_network_enabled(False)
-VERSION = "26.20.1"
+VERSION = "26.20.2"
 LIMIT = 1_000_000
 SUPPORTED = {"POINT", "LINE", "LWPOLYLINE", "POLYLINE", "CIRCLE", "ARC", "ELLIPSE", "SPLINE", "3DFACE", "SOLID", "TRACE", "MESH", "TEXT", "MTEXT", "HATCH", "INSERT", "DIMENSION", "ARC_DIMENSION", "LARGE_RADIAL_DIMENSION", "MULTILEADER", "MLEADER"}
 
 
 CRS = {f"{a}-{b}": (f"EPSG:{u['code']}", f"EPSG:{v['code']}")
        for a,u in SYSTEMS.items() for b,v in SYSTEMS.items()}
+
+
+CRS.update({f"local-{k}": ("LOCAL", f"EPSG:{s['code']}") for k,s in SYSTEMS.items()})
+
+
+def local_transform(fit, target):
+    """Use exactly the centered similarity from the preview, in target grid metres."""
+    if not fit or fit.get("targetCRS") != f"EPSG:{SYSTEMS[target]['code']}":
+        raise ValueError("Missing control points or target CRS mismatch.")
+    pairs = [p for p in fit["pairs"] if not p["check"]]
+    if len(pairs) < 2:
+        raise ValueError("At least two independent control points required.")
+    for side in ("source", "target"):
+        if len({tuple(p[side]) for p in pairs}) != len(pairs):
+            raise ValueError("Duplicate control point.")
+    for p in fit["pairs"]:
+        x,y = p["target"]
+        if not plausible_bounds(target, (x,y,x,y)):
+            raise ValueError("Control point outside target CRS range.")
+    a,b = fit["a"],fit["b"]
+    sx,sy = fit["sourceCenter"]
+    tx,ty = fit["targetCenter"]
+    if not all(math.isfinite(v) for v in (a,b,sx,sy,tx,ty)) or math.hypot(a,b) < 1e-10:
+        raise ValueError("Degenerate similarity transform.")
+    return Transformer.from_pipeline(
+        f"+proj=pipeline +step +proj=affine +xoff={-sx} +yoff={-sy} "
+        f"+step +proj=affine +s11={a} +s12={-b} +s21={b} +s22={a} +xoff={tx} +yoff={ty}")
 
 
 def nearest_aci(true_color):
@@ -119,7 +146,7 @@ PREVIEW_LIMIT = 50000
 def source_preview(source, inventory, grid):
     """Read model coordinates before export. Only project plausible source objects."""
     key = inventory["crs"]["source"]
-    geo = make_geographic(grid, f"{key}-{key}") if key else None
+    geo = make_geographic(grid, f"{key}-{key}") if key and key != "local" else None
     drawing, geographic, metadata = [], [], []
     remaining = LIMIT
     skipped = 0
@@ -175,7 +202,8 @@ class Conversion:
         if self.direction not in CRS:
             raise ValueError("Unknown transformation direction.")
         self.system = self.direction.split("-")[0]
-        self.tr = make_transform(grid, self.direction)
+        self.tr = (local_transform(self.options.get("registration"), self.direction.split("-")[1])
+                   if self.system == "local" else make_transform(grid, self.direction))
         self.geo = make_geographic(grid, self.direction)
         self.version = self.options.get("dxfVersion") or "R2018"
         if self.version not in ("R2018", "R2000"):
@@ -514,12 +542,16 @@ class Conversion:
 def process_document(source, grid, tolerance=0.005, options=None, audit=None):
     direction = (options or {}).get("direction") or "gk4-utm"
     source_key, target_key = direction.split("-")
-    shifts = [SYSTEMS[key]["shift"] for key in (source_key, target_key)]
+    shifts = [SYSTEMS[key]["shift"] if key != "local" else "" for key in (source_key, target_key)]
     metadata = inspect_grid(grid) if "grid" in shifts else None
     conversion = Conversion(source, grid, tolerance, options, audit)
     report = conversion.run()
     report["grid"] = metadata if shifts[0] != shifts[1] else None
     report["operation"] = conversion.tr.definition
+    if source_key == "local":
+        report["registration"] = options["registration"]
+        report["axisOrder"] = "Source local X/Y, target easting/northing"
+        report["grid"] = None  # DHDN grid used only for the basemap preview.
     output = None
     if not report["blockers"]:
         audit = conversion.output.audit()

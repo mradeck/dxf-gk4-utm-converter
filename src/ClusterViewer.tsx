@@ -20,7 +20,10 @@ export function ClusterViewer({
   de: boolean;
   settings: MapSettings;
 }) {
-  const crs = systems[inventory.crs.source ?? ""]?.epsg;
+  const crs =
+    inventory.crs.source === "local"
+      ? undefined
+      : systems[inventory.crs.source ?? ""]?.epsg;
   const [loaded, setLoaded] = useState("");
 
   useEffect(() => {

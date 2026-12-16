@@ -18,7 +18,13 @@ Static Netlify deployment uses `dist/`. No server-side CAD processing, API keys 
 
 ## Geodesy
 
-The filename and model-space coordinate ranges suggest a source. Verify the suggestion. Six-digit UTM eastings default to zone 32 without a hint. DHDN and DB_REF share coordinate ranges. Explicit PROJ pipelines support UTM32 ↔ UTM33, DHDN with BeTA2007 and DB_REF with seven parameters. EPSG 9928–9935 filename hints select the horizontal DB_REF component only. No GNTRANS height conversion is applied. Historical datum shifts may differ by metres. Verify control points and area of use. Keep the same source and target for cleanup alone. Local systems require prior georeferencing.
+The filename and model-space coordinate ranges suggest a source. Verify the suggestion. Six-digit UTM eastings default to zone 32 without a hint. DHDN and DB_REF share coordinate ranges. Explicit PROJ pipelines support UTM32 ↔ UTM33, DHDN with BeTA2007 and DB_REF with seven parameters. EPSG 9928–9935 filename hints select the horizontal DB_REF component only. No GNTRANS height conversion is applied. Historical datum shifts may differ by metres. Verify control points and area of use. Keep the same source and target for cleanup alone.
+
+### Local XY drawings
+
+In step 02 choose Local XY and the projected target before pairing points. Filenames containing `lok_KS` suggest this mode. Pick the same point in the drawing and on the map, or enter measured coordinates in metres. Add at least two well-separated pairs. The 2D similarity estimates translation, rotation and uniform scale. Lock scale to 1 if appropriate. Heights stay unchanged.
+
+Check the overlay and reserve a third point as a check. Its error is excluded from the fit and RMS. Two pairs alone can fit perfectly even at the wrong location. Map clicks are approximate. Changing the target clears the pairs. Export the DXF and JSON report to retain the result and control data.
 
 BeTA2007 is a **decimetre-level geotopographic transformation**, not an assured cadastral transformation. BY-KanU was withdrawn at the end of 2024; LDBV's public explanation is only “aus fachlichen Gründen”. BY-SAPOS has different geodetic foundations and cannot automatically replace a cadastral grid. A new empirical grid needs suitable common points and independent validation; this app does not manufacture accuracy by resampling.
 
@@ -80,7 +86,7 @@ GitHub Actions (`.github/workflows/tests.yml`) runs the build, the Python tests 
 
 ## Versioning
 
-Display: `Jahr.Push.Iteration` → `26.20.1` (two-digit year · running number of the GitHub push to `main` in that year · local iteration). npm: `26.20.1`.
+Display: `Jahr.Push.Iteration` → `26.20.2` (two-digit year · running number of the GitHub push to `main` in that year · local iteration). npm: `26.20.2`.
 
 Until 26.11.16.0 the scheme was `YY.MM.feature.fix`.
 

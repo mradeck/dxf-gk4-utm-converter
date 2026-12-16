@@ -23,6 +23,7 @@ export const systems: Record<
     { ...s, epsg: "EPSG:" + s.code, axes: "EPSG:" + s.code + " · X / Y" },
   ]),
 );
+systems.local = { name: "Local XY", epsg: "XY", axes: "X / Y", shift: "" };
 export const label = (key: string) =>
   systems[key].epsg + " · " + systems[key].name;
 export function fileDirection(name: string) {
@@ -33,6 +34,8 @@ export function fileDirection(name: string) {
   // Compound DB_REF2003/2016 codes: use their horizontal component only.
   if (Number(epsg) >= 9928 && Number(epsg) <= 9935)
     epsg = String(5682 + ((Number(epsg) - 9928) % 4));
+  if (!epsg && /(?:^|[_ -])(?:lok[_ -]?ks|lokal|local)(?:[_. -]|$)/i.test(name))
+    return "local-utm";
   const zone = name.match(/utm[ _-]?(3[123])(?!\d)/i)?.[1];
   const gk = name.match(/gk[ _-]?([2-5])(?!\d)/i)?.[1];
   const code =

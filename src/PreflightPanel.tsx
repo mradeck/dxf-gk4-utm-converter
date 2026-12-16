@@ -13,6 +13,7 @@ import {
 } from "./selection";
 
 export function PreflightPanel({
+  children,
   settings,
   inventory,
   selection,
@@ -22,6 +23,7 @@ export function PreflightPanel({
   onTarget,
   lang,
 }: {
+  children?: React.ReactNode;
   settings: MapSettings;
   inventory: Inventory;
   selection: Selection;
@@ -153,11 +155,17 @@ export function PreflightPanel({
                 )}
         </strong>
         <p>
-          {txt(
-            "Vorschlag prüfen. Ohne Zonenpräfix wird UTM32 angenommen. DB_REF und DHDN haben ähnliche Werte. Z bleibt unverändert.",
-            "Verify the suggestion. Unprefixed UTM defaults to zone 32. DB_REF and DHDN have similar ranges. Z is unchanged.",
-          )}
-          {inventory.crs.mixed &&
+          {source === "local"
+            ? txt(
+                "Lokales XY in Metern. Die Lage ergibt sich aus den Passpunkten. Ein Zielwechsel beginnt eine neue Zuordnung.",
+                "Local XY in metres. Control points define the location. Changing target starts a new registration.",
+              )
+            : txt(
+                "Vorschlag prüfen. Ohne Zonenpräfix wird UTM32 angenommen. DB_REF und DHDN haben ähnliche Werte. Z bleibt unverändert.",
+                "Verify the suggestion. Unprefixed UTM defaults to zone 32. DB_REF and DHDN have similar ranges. Z is unchanged.",
+              )}
+          {source !== "local" &&
+            inventory.crs.mixed &&
             txt(
               " Mehrere Koordinatenbereiche gefunden.",
               " Mixed coordinate ranges detected.",
@@ -180,6 +188,9 @@ export function PreflightPanel({
             <option value="auto">
               {txt("Automatisch erkennen", "Detect automatically")}
             </option>
+            <option value="local">
+              {txt("Lokales XY · Passpunkte", "Local XY · control points")}
+            </option>
             {choices}
           </select>
         </label>
@@ -195,7 +206,20 @@ export function PreflightPanel({
             </select>
           </label>
         )}
+        {source !== "local" && (
+          <button
+            disabled={busy}
+            className="secondary"
+            onClick={() => onReinspect(inventory.distance, "local-utm")}
+          >
+            {txt(
+              "Über Passpunkte georeferenzieren",
+              "Georeference with control points",
+            )}
+          </button>
+        )}
       </div>
+      {children}
       <div className="stats">
         <div>
           <strong>{inventory.total.toLocaleString(lang)}</strong>

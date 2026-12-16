@@ -7,9 +7,15 @@ Die App prüft und bereinigt DXF-Dateien lokal im Browser. Quelle und Ziel sind 
 ## Ablauf
 
 1. DXF bis 25 MB öffnen. Beim ersten Start lädt der Browser die CAD-Laufzeit von jsDelivr. Die Datei bleibt lokal. Die optionale OSM-Karte übermittelt den sichtbaren Kartenausschnitt an den Kartenanbieter.
-2. Quelle und Ziel prüfen. Hinweise im Dateinamen und Wertebereiche liefern einen Vorschlag. Bei UTM ohne Zonenangabe ist 32 voreingestellt. Für 25833 → 25832 oder die Gegenrichtung beide Systeme ausdrücklich wählen. Lokale Systeme vorab georeferenzieren.
+2. Quelle und Ziel prüfen. Hinweise im Dateinamen und Wertebereiche liefern einen Vorschlag. Bei UTM ohne Zonenangabe ist 32 voreingestellt. Für 25833 → 25832 oder die Gegenrichtung beide Systeme ausdrücklich wählen.
 3. Dubletten prüfen. Weitere Kopien sind standardmäßig abgewählt, auch über Layer hinweg. Gruppen, Punkte und einzelne Objekte lassen sich ausschließen. Für reine Bereinigung dasselbe System als Quelle und Ziel wählen.
 4. Transformieren, Auslassungen und Vorschau prüfen, neue DXF und JSON-Bericht herunterladen. Der Export enthält den Modellbereich. Blöcke werden aufgelöst, Kurven angenähert. Layouts und nicht unterstützte Objekte entfallen. R2000 hat zusätzliche Einschränkungen bei Farben und Netzen.
+
+## Lokale Zeichnungen
+
+In Schritt 02 „Lokales XY · Passpunkte“ und das Zielsystem wählen. Bei `lok_KS` im Dateinamen wird dieser Modus vorgeschlagen. Links im Plan und rechts auf der Karte denselben Punkt wählen oder vermessene Koordinaten in Metern eingeben. Mindestens zwei weit auseinanderliegende Paare übernehmen. Die 2D-Helmert-Transformation bestimmt Verschiebung, Drehung und einen einheitlichen Maßstab. Der Maßstab lässt sich auf 1 festhalten. Höhen bleiben unverändert.
+
+Vorschau prüfen und möglichst ein drittes Paar mit „Nur Kontrolle“ zurückhalten. Seine Abweichung geht weder in die Berechnung noch in den RMS ein. Zwei Paare können auch bei falscher Lage perfekt passen. Kartenklicks sind Näherungen. Ein Zielwechsel löscht die Zuordnung. DXF und JSON-Bericht herunterladen, um Ergebnis und Passpunkte zu sichern.
 
 ## DXF- und Kartenviewer
 
