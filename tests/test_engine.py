@@ -337,3 +337,16 @@ def test_hover_metrics_before_result_simplification(tmp_path):
     assert len(report['preview'][0]) < 401
     assert meta['length'] == pytest.approx(400 * math.sqrt(2) + 404)
     assert meta['area'] == pytest.approx(1000)
+
+
+def test_xyz_hover_keeps_long_polyline_peaks(tmp_path):
+    doc = ezdxf.new("R2018")
+    doc.units = 6
+    pts = [(X+i, Y, 500+i%2) for i in range(401)]
+    doc.modelspace().add_polyline3d(pts)
+    path = tmp_path / "profile.dxf"
+    doc.saveas(path)
+    report, _ = process_file(path, GRID, options={"direction":"gk4-gk4"})
+    assert report["previewMeta"][0]["spatial"]
+    assert report["previewMeta"][0]["heights"] == [p[2] for p in pts]
+    assert len(report["preview"][0]) == len(pts)

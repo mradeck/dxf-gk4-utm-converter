@@ -50,3 +50,5 @@ Unter „Sammelexport“ mindestens zwei Dateien anhaken, ein gemeinsames Ziel-C
 Das Ergebnis ist eine R2018-Modellraum-DXF in Metern. Präfixe wie `D01$0$` trennen gleichnamige Layer der Quelldateien. Der JSON-Bericht ordnet Kennungen und Auslassungen den Dateien zu. Es findet keine dateiübergreifende Dublettensuche statt.
 
 In Karte und Plan zeigt der Mauszeiger bis sieben Pixel neben sichtbarer DXF-Geometrie Datei, Layer, Objekttyp und horizontale XY-Länge. Geschlossene Umrisse zeigen Umfang und Fläche. Näherungswerte sind mit ≈ markiert.
+
+Bei 3D-Polylinien zeigt die Mausinfo zusätzlich die räumliche Gesamtlänge und die interpolierte Höhe am nächsten Punkt des Segments. Senkrechte Segmente zeigen den Höhenbereich. Alle Angaben gelten für Zeichnungen in Metern.

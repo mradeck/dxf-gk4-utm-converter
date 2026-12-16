@@ -1,7 +1,7 @@
 import proj4 from "proj4";
 import { useEffect, useState } from "react";
 import type { Preview } from "./CadViewer";
-import { applyFit, type Fit, type XY } from "./controlPoints";
+import { transformPoint, type Fit, type XY } from "./controlPoints";
 import { prepareCrs } from "./projections";
 
 // Project local drawings only after their fit has been solved. Never combine
@@ -12,11 +12,12 @@ export function registeredPreview(
   crs: string,
 ): Preview {
   const project = proj4(crs, "EPSG:4326");
-  const preview = source.preview.map((line, i) =>
+  const transformed = source.preview.map((line, i) =>
     line.map((p, j) =>
-      applyFit(fit, p as XY, source.previewMeta[i].heights?.[j]),
+      transformPoint(fit, p as XY, source.previewMeta[i].heights?.[j] ?? 0),
     ),
   );
+  const preview = transformed.map((line) => line.map(([x, y]) => [x, y]));
   const geographicPreview = preview.map((line) => {
     try {
       const path = line.map((p) => project.forward(p));
@@ -31,8 +32,13 @@ export function registeredPreview(
   });
   // Recompute lengths and areas in the registered target plane.
   const previewMeta = source.previewMeta.map(
-    ({ length, area, height, ...m }) => ({
+    ({ length, area, height, ...m }, i) => ({
       ...m,
+      spatial:
+        m.spatial ||
+        (fit.mode === "spatial" &&
+          ["LINE", "POLYLINE", "LWPOLYLINE"].includes(m.type)),
+      heights: transformed[i].map((p) => p[2]),
       approximate: m.approximate || m.type === "CIRCLE" || m.type === "ARC",
     }),
   );

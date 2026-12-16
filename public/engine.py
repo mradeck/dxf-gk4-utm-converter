@@ -22,7 +22,7 @@ from pyproj import Transformer, network
 from preflight import read_document, inspect_document, issue, QGIS_SYMBOL, SYSTEMS, plausible_bounds, LABELS
 
 network.set_network_enabled(False)
-VERSION = "26.22.1"
+VERSION = "26.22.2"
 LIMIT = 1_000_000
 SUPPORTED = {"POINT", "LINE", "LWPOLYLINE", "POLYLINE", "CIRCLE", "ARC", "ELLIPSE", "SPLINE", "3DFACE", "SOLID", "TRACE", "MESH", "TEXT", "MTEXT", "HATCH", "INSERT", "DIMENSION", "ARC_DIMENSION", "LARGE_RADIAL_DIMENSION", "MULTILEADER", "MLEADER"}
 
@@ -184,6 +184,10 @@ def source_preview(source, inventory, grid):
                 pts = [e.dxf.start, e.dxf.end]
             elif typ in ("3DFACE","SOLID","TRACE"):
                 pts = list(e.wcs_vertices(close=True))
+            elif typ == "POLYLINE" and e.is_3d_polyline:
+                pts = list(islice(e.points(), remaining+1))
+                if pts and e.is_closed:
+                    pts.append(pts[0])
             elif typ in ("LWPOLYLINE","POLYLINE","ARC","CIRCLE","ELLIPSE","SPLINE"):
                 pts = list(islice(path.make_path(e).flattening(.005, segments=8),remaining+1))
             else:
@@ -208,9 +212,10 @@ def source_preview(source, inventory, grid):
                 details["height"] = e.dxf.location.z
             elif typ in ("LWPOLYLINE","POLYLINE","ELLIPSE","SPLINE"):
                 details["approximate"] = typ in ("ELLIPSE","SPLINE") or bool(e.has_arc)
-            metadata.append({**details, **{k:row[k] for k in ("id","layer","handle","type")},
+            spatial = (typ == "POLYLINE" and e.is_3d_polyline) or (typ == "LINE" and any(p.z for p in pts))
+            metadata.append({"spatial": spatial,**details, **{k:row[k] for k in ("id","layer","handle","type")},
                              "color":preview_color(source,e),"text":label,
-                             **({"heights":[p.z for p in pts]} if key == "local" else {})})
+                             **({"heights":[p.z for p in pts]} if key == "local" or spatial else {})})
             drawing.append([[p.x,p.y] for p in pts])
             geographic.append(mapped)
         except Exception:
@@ -340,12 +345,16 @@ class Conversion:
     def display(self, points, text=None):
         # Bounded preview: never affects exported coordinates.
         if len(self.preview) < PREVIEW_LIMIT:
-            step = max(1, math.ceil(len(points) / 200))
+            # A skipped vertex can hide a crest, so retain every XYZ segment.
+            spatial = len(points)>1 and self.current_spatial
+            step = 1 if spatial else max(1, math.ceil(len(points) / 200))
             sampled = list(points[::step])
             if points and sampled[-1] != points[-1]:
                 sampled.append(points[-1])
             self.preview.append([[p.x, p.y] for p in sampled])
             details = {}
+            if spatial:
+                details.update(spatial=True, heights=[p.z for p in points])
             if len(points) == 1 and text is None:
                 details["height"] = points[0].z
             if step > 1:
@@ -355,7 +364,7 @@ class Conversion:
                 if (o.x,o.y) == (points[-1].x,points[-1].y):
                     details["area"] = abs(math.fsum((a.x-o.x)*(b.y-o.y)-(b.x-o.x)*(a.y-o.y)
                                                  for a,b in zip(points,points[1:]))) / 2
-            details["approximate"] = self.current_meta["type"] not in ("POINT","LINE","3DFACE","SOLID","TRACE")
+            details["approximate"] = not spatial and self.current_meta["type"] not in ("POINT","LINE","3DFACE","SOLID","TRACE")
             self.preview_meta.append({**details, **self.current_meta, "layer": self.current_layer, "text": text, "color": self.current_color})
 
     def poly(self, points, attrs, close=False):
@@ -400,6 +409,12 @@ class Conversion:
         attrs = self.style(e)
         self.current_color = preview_color(self.source, e)
         self.current_layer = e.dxf.layer
+        self.current_spatial = (
+            (typ == "POLYLINE" and e.is_3d_polyline)
+            or (typ == "LINE" and (e.dxf.start.z != 0 or e.dxf.end.z != 0))
+            or (typ in ("LINE","POLYLINE","LWPOLYLINE") and self.system == "local"
+                and self.options["registration"].get("mode") == "spatial")
+        )
         self.converted[typ] += 1
         if typ == "INSERT":
             name = e.dxf.name

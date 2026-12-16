@@ -1,5 +1,5 @@
 import { dxfHover } from "./dxfHover";
-import { dxfMetrics } from "./dxfMetrics";
+import { dxfMetrics, spatialMetrics } from "./dxfMetrics";
 import proj4 from "proj4";
 import { coordinateGrid } from "./coordinateGrid";
 import { prepareCrs, customDefinition } from "./projections";
@@ -27,6 +27,7 @@ export type Preview = {
     type: string;
     layer: string;
     color: string | null;
+    spatial?: boolean;
     heights?: number[];
     length?: number;
     area?: number;
@@ -169,6 +170,7 @@ export function CadViewer({
               ...(cluster || m.length != null || view.preview[i].length < 2
                 ? {}
                 : dxfMetrics(view.preview[i])),
+              ...(m.spatial ? spatialMetrics(view.preview[i], m.heights) : {}),
               originalLayer: m.layer,
               layer: extra ? extra.id + " · " + m.layer : m.layer,
               coords,
