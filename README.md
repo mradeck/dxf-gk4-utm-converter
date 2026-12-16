@@ -59,7 +59,7 @@ Spatial policy is based on [Geodata Inspector & Cleaner](https://github.com/mrad
 
 ## DXF and map viewer
 
-The schematic preflight shows up to 1,000 bounds or anchors. The interactive viewer opens on import and switches to the result after transformation. Toggle source and result, drawing and map, fullscreen, labels, individual layers or the entire overlay. “Selection only” follows the selected source handles. Viewer layer visibility never changes the export. Use “Fit all” to frame visible geometry.
+The preflight map shows a sample of bounds and anchors per cluster. Compare groups together or focus one at a time. Blue marks selected objects and red marks exclusions. Unprojectable groups stay in plan view. Both viewers share the OpenStreetMap switch. The inset grid shows eastings along the top, northings on the right and the current interval. Zooming adjusts the spacing. The grid can be hidden. The interactive viewer opens on import and switches to the result after transformation. Toggle source and result, drawing and map, fullscreen, labels, individual layers or the entire overlay. “Selection only” follows the selected source handles. Viewer layer visibility never changes the export. Use “Fit all” to frame visible geometry.
 
 The viewer supports up to 50,000 geometries per view. The source view reads points, lines, polylines, curves, faces and text directly. Unsupported source objects such as block references are counted separately. The result can show expanded block geometry. Very long result paths are sampled for display. DHDN source previews use BeTA2007. Check the result when using a custom grid. Map views omit unprojectable source objects. Local drawings remain available in plan view.
 
@@ -80,7 +80,7 @@ GitHub Actions (`.github/workflows/tests.yml`) runs the build, the Python tests 
 
 ## Versioning
 
-Display: `Jahr.Push.Iteration` → `26.20.1` (two-digit year · running number of the GitHub push to `main` in that year · local iteration). npm: `26.20.1`.
+Display: `Jahr.Push.Iteration` → `26.20.2` (two-digit year · running number of the GitHub push to `main` in that year · local iteration). npm: `26.20.2`.
 
 Until 26.11.16.0 the scheme was `YY.MM.feature.fix`.
 

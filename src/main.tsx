@@ -68,7 +68,7 @@ type Report = Preview & {
   samples: { source: number[]; target: number[] }[];
 };
 type Direction = string;
-const VERSION = "26.20.1";
+const VERSION = "26.20.2";
 const authority =
   "https://www.ldbv.bayern.de/vermessung/utm_umstellung/trans_geofach.html";
 const dict = {
@@ -410,6 +410,7 @@ function App() {
     () => new Set(selected.map((e) => e.id)),
     [selected],
   );
+  const [osm, setOsm] = useState(true);
   const [demo, setDemo] = useState(false);
   const [drag, setDrag] = useState(false);
   const worker = useRef<Worker | null>(null);
@@ -823,6 +824,7 @@ function App() {
           <div className="results">
             {inventory && selection ? (
               <PreflightPanel
+                settings={{ osm, setOsm }}
                 key={inventoryKey}
                 inventory={inventory}
                 selection={selection}
@@ -972,6 +974,12 @@ function App() {
               <p className="fine">{t.initialLoad}</p>
             </section>
             <CadViewer
+              customGrid={
+                needsGrid && method === "custom" && to.shift === "grid"
+                  ? grid
+                  : null
+              }
+              settings={{ osm, setOsm }}
               source={inventory?.viewer}
               result={report ?? undefined}
               sourceCrs={inventory?.crs.source ? from.epsg : "—"}

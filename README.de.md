@@ -13,6 +13,10 @@ Die App prüft und bereinigt DXF-Dateien lokal im Browser. Quelle und Ziel sind 
 
 ## DXF- und Kartenviewer
 
+In der Vorprüfung zeigt die Karte eine Stichprobe der Objektgrenzen und Ankerpunkte. Blau steht für ausgewählte, Rot für ausgeschlossene Objekte. Du kannst einzelne Gruppen fokussieren oder alle vergleichen. Gruppen ohne plausible Kartenlage bleiben im Plan sichtbar. Der OpenStreetMap-Schalter gilt für beide Viewer.
+
+Das Raster zeigt oben die Ostwerte, rechts die Nordwerte und unten den Abstand im jeweiligen Koordinatensystem. Der Abstand folgt dem Zoom. Über „Raster“ lässt sich der Rahmen ausblenden.
+
 Nach dem Einlesen erscheint die Quelle, nach der Umrechnung das Ergebnis. Zwischen beiden Ansichten kannst du wechseln. „Plan“ zeigt die DXF ohne Kartenprojektion, „Karte“ die georeferenzierte Lage. „Alles zeigen“ passt den Ausschnitt an die sichtbaren Objekte an. Vollbild, Beschriftungen und einzelne Layer verändern nur die Ansicht. „Nur Auswahl“ folgt der Exportauswahl.
 
 Die Vorschau zeigt bis zu 50.000 Geometrien. Die Quelle zeigt unter anderem Punkte, Linien, Bögen, Flächen und Texte. Ausgelassene Objekte wie Blockreferenzen werden gezählt. Im Ergebnis erscheinen auch aufgelöste Blöcke. Die DHDN-Quellansicht nutzt BeTA2007. Bei eigenem Gitter das Ergebnis prüfen.

@@ -1,3 +1,5 @@
+import { ClusterViewer } from "./ClusterViewer";
+import type { MapSettings } from "./CadViewer";
 import { keys, label } from "./crs";
 import { useMemo, useState } from "react";
 import { ExternalLink, Filter, Search } from "lucide-react";
@@ -11,6 +13,7 @@ import {
 } from "./selection";
 
 export function PreflightPanel({
+  settings,
   inventory,
   selection,
   onChange,
@@ -19,6 +22,7 @@ export function PreflightPanel({
   onTarget,
   lang,
 }: {
+  settings: MapSettings;
   inventory: Inventory;
   selection: Selection;
   onChange: (v: Selection) => void;
@@ -37,7 +41,10 @@ export function PreflightPanel({
       {label(k)}
     </option>
   ));
-  const [focus, setFocus] = useState(inventory.primary ?? "");
+  const [focus, setFocus] = useState(
+    inventory.clusters.find((c) => c.plausible)?.id ?? inventory.primary ?? "",
+  );
+  const [allGroups, setAllGroups] = useState(false);
   const [search, setSearch] = useState("");
   const [flaggedOnly, setFlaggedOnly] = useState(true);
   const [page, setPage] = useState(0);
@@ -112,13 +119,6 @@ export function PreflightPanel({
   const maxPage = Math.max(0, Math.ceil(rows.length / 50) - 1),
     currentPage = Math.min(page, maxPage);
   const target = inventory.clusters.find((c) => c.id === focus);
-  const plot = inventory.entries
-    .filter((e) => e.cluster === focus && e.bounds)
-    .slice(0, 1000);
-  const b = target?.bounds,
-    w = b ? Math.max(b[2] - b[0], 1) : 1,
-    h = b ? Math.max(b[3] - b[1], 1) : 1,
-    pad = Math.max(w, h) * 0.08;
   return (
     <section className="panel preflight" id="step-2">
       <h2>
@@ -444,9 +444,14 @@ export function PreflightPanel({
                   <td>
                     <button
                       className={
-                        focus === c.id ? "focus-button active" : "focus-button"
+                        !allGroups && focus === c.id
+                          ? "focus-button active"
+                          : "focus-button"
                       }
-                      onClick={() => setFocus(c.id)}
+                      onClick={() => {
+                        setAllGroups(false);
+                        setFocus(c.id);
+                      }}
                     >
                       {txt("Anzeigen", "Show")}
                     </button>
@@ -472,49 +477,28 @@ export function PreflightPanel({
         )}
         {target && (
           <>
-            <div className="cluster-plot">
-              <svg
-                role="img"
-                aria-label={txt(
-                  "Fokusbereich im Quellsystem",
-                  "Focus area in source CRS",
-                )}
-                viewBox={`${-pad} ${-pad} ${w + 2 * pad} ${h + 2 * pad}`}
-              >
-                <g transform={`translate(0,${h}) scale(1,-1)`}>
-                  {plot.map((e) => {
-                    const q = e.bounds!;
-                    return (
-                      <rect
-                        key={e.id}
-                        x={q[0] - b![0]}
-                        y={q[1] - b![1]}
-                        width={Math.max(q[2] - q[0], w * 0.006)}
-                        height={Math.max(q[3] - q[1], h * 0.006)}
-                        fill="none"
-                        style={{
-                          stroke: selectedSet.has(e.id)
-                            ? "var(--ok)"
-                            : "var(--err)",
-                        }}
-                        strokeWidth="1"
-                        vectorEffect="non-scaling-stroke"
-                      />
-                    );
-                  })}
-                </g>
-              </svg>
-              <small>
-                {focus} ·{" "}
-                {txt(
-                  "schematische Bounds/Anker · max. 1.000 Objekte",
-                  "schematic bounds/anchors · max. 1,000 objects",
-                )}
-              </small>
-            </div>
+            {inventory.clusters.length > 1 && (
+              <label className="selection-check">
+                <input
+                  type="checkbox"
+                  checked={allGroups}
+                  onChange={(e) => setAllGroups(e.target.checked)}
+                />
+                {txt("Alle Gruppen vergleichen", "Compare all groups")}
+              </label>
+            )}
+            <ClusterViewer
+              all={allGroups}
+              key={focus}
+              settings={settings}
+              inventory={inventory}
+              selected={selectedSet}
+              focus={focus}
+              de={de}
+            />
             <button
               className="secondary"
-              disabled={busy}
+              disabled={busy || allGroups}
               onClick={() => onChange({ ...selection, clusters: [focus] })}
             >
               {txt(

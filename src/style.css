@@ -175,23 +175,10 @@
   border-color: var(--accent);
   color: var(--deep);
 }
-.cluster-plot {
-  padding: 12px;
-  margin: 16px 0;
-  border: 1px solid var(--border);
-  background: var(--preview);
-  border-radius: 9px;
-}
-.cluster-plot svg {
-  width: 100%;
-  height: 200px;
-  display: block;
-}
-.cluster-plot small {
-  display: block;
-  color: var(--muted);
-  margin-top: 12px;
-}
+.cluster-view {margin:16px 0}
+.cluster-view > small {display:block;margin:10px 0;color:var(--muted)}
+.cluster-view .cad-viewer:not(.cad-full) .viewport {height:clamp(300px,42vh,480px)}
+.group-list,.cad-viewer .cad-layers {scrollbar-gutter:stable;padding-inline-end:16px}
 .group-list {
   max-height: 320px;
   overflow: auto;

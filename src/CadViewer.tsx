@@ -1,3 +1,6 @@
+import { coordinateGrid } from "./coordinateGrid";
+import { prepareCrs, customDefinition } from "./projections";
+export type MapSettings = { osm: boolean; setOsm: (v: boolean) => void };
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import { systems } from "./crs";
@@ -35,6 +38,9 @@ const light = (hex: string) =>
     0,
   ) > 190;
 type Props = {
+  cluster?: boolean;
+  customGrid?: File | null;
+  settings: MapSettings;
   source?: Preview;
   result?: Preview;
   sourceCrs: string;
@@ -46,6 +52,9 @@ type Props = {
 };
 
 export function CadViewer({
+  cluster,
+  settings,
+  customGrid,
   source,
   result,
   sourceCrs,
@@ -65,8 +74,9 @@ export function CadViewer({
     [labels, setLabels] = useState(false),
     [onlySelection, setOnlySelection] = useState(false);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
-  const [osm, setOsm] = useState(true),
-    [alkis, setAlkis] = useState(false),
+  const { osm, setOsm } = settings;
+  const [grid, setGrid] = useState(true);
+  const [alkis, setAlkis] = useState(false),
     [style, setStyle] = useState(styles[0]);
   const [opacity, setOpacity] = useState(75),
     [base, setBase] = useState(100),
@@ -81,6 +91,7 @@ export function CadViewer({
     setOriginal(false);
   }, [result]);
   useEffect(() => {
+    if (cluster) return;
     setHidden(new Set());
     setOnlySelection(false);
     setShow(true);
@@ -135,7 +146,13 @@ export function CadViewer({
     });
     map.current = m;
     if (geographic) L.control.scale({ imperial: false }).addTo(m);
-    const observer = new ResizeObserver(() => m.invalidateSize({ pan: true }));
+    let wasHidden = !node.current.clientWidth;
+    const observer = new ResizeObserver(() => {
+      m.invalidateSize({ pan: true });
+      const hidden = !m.getContainer().clientWidth;
+      if (wasHidden && !hidden) setFit((n) => n + 1);
+      wasHidden = hidden;
+    });
     observer.observe(node.current);
     return () => {
       observer.disconnect();
@@ -153,6 +170,28 @@ export function CadViewer({
       });
     else map.current?.setView([0, 0], 2);
   }, [data, fit, geographic, onlySelection]);
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !grid || !data) return;
+    let active = true,
+      remove: (() => void) | undefined;
+    const origin = geographic ? undefined : data.preview[0]?.[0];
+    void (
+      geographic && isResult && customGrid
+        ? customDefinition(crs, customGrid)
+        : prepareCrs(crs).then(() => crs)
+    )
+      .then((definition) => {
+        if (active) remove = coordinateGrid(m, crs, origin, definition);
+      })
+      .catch(() => {
+        if (active && geographic) remove = coordinateGrid(m, "EPSG:4326");
+      });
+    return () => {
+      active = false;
+      remove?.();
+    };
+  }, [grid, data, geographic, crs, customGrid, isResult]);
   const tiles = useRef<L.TileLayer | null>(null),
     parcels = useRef<L.TileLayer | null>(null);
   useEffect(() => {
@@ -265,7 +304,7 @@ export function CadViewer({
   return (
     <section
       ref={full.ref}
-      id="preview"
+      id={cluster ? "cluster-preview" : "preview"}
       className={"preview-panel cad-viewer" + (full.active ? " cad-full" : "")}
     >
       <div className="preview-toolbar">
@@ -420,38 +459,43 @@ export function CadViewer({
               )}
             </>
           )}
-          {toggle(t("DXF-Beschriftungen", "DXF labels"), labels, setLabels)}
-          {!isResult &&
+          {toggle(t("Raster", "Grid"), grid, setGrid)}
+          {!cluster &&
+            toggle(t("DXF-Beschriftungen", "DXF labels"), labels, setLabels)}
+          {!cluster &&
+            !isResult &&
             toggle(
               t("Nur Auswahl", "Selection only"),
               onlySelection,
               setOnlySelection,
             )}
-          <details>
-            <summary>
-              {t("DXF-Layer", "DXF layers")} · {layers.length}
-            </summary>
-            <div className="cad-layers">
-              {layers.map(([layer, color]) => (
-                <label key={layer}>
-                  <input
-                    type="checkbox"
-                    checked={!hidden.has(layer)}
-                    onChange={() =>
-                      setHidden((old) => {
-                        const next = new Set(old);
-                        if (next.has(layer)) next.delete(layer);
-                        else next.add(layer);
-                        return next;
-                      })
-                    }
-                  />
-                  <i style={{ background: color || "var(--ink)" }} />
-                  {layer}
-                </label>
-              ))}
-            </div>
-          </details>
+          {!cluster && (
+            <details>
+              <summary>
+                {t("DXF-Layer", "DXF layers")} · {layers.length}
+              </summary>
+              <div className="cad-layers">
+                {layers.map(([layer, color]) => (
+                  <label key={layer}>
+                    <input
+                      type="checkbox"
+                      checked={!hidden.has(layer)}
+                      onChange={() =>
+                        setHidden((old) => {
+                          const next = new Set(old);
+                          if (next.has(layer)) next.delete(layer);
+                          else next.add(layer);
+                          return next;
+                        })
+                      }
+                    />
+                    <i style={{ background: color || "var(--ink)" }} />
+                    {layer}
+                  </label>
+                ))}
+              </div>
+            </details>
+          )}
           {!!data?.skipped && (
             <small>
               {data.skipped}{" "}
