@@ -72,7 +72,7 @@ type Report = Preview & {
   samples: { source: number[]; target: number[] }[];
 };
 type Direction = string;
-const VERSION = "26.21.2";
+const VERSION = "26.21.3";
 const authority =
   "https://www.ldbv.bayern.de/vermessung/utm_umstellung/trans_geofach.html";
 const dict = {
@@ -651,7 +651,7 @@ function App() {
   const overlays = useMemo(
     () =>
       saved
-        .filter((s) => !hidden.includes(s.id) && !demo)
+        .filter(() => !demo)
         .map((s) => {
           const result =
             s.report && !s.report.blockers.length ? s.report : null;
@@ -667,7 +667,7 @@ function App() {
             selected: s.selectedIds,
           };
         }),
-    [saved, hidden, demo],
+    [saved, demo],
   );
   const fileList = (
     <div className="file-list">
@@ -1324,6 +1324,7 @@ function App() {
             <CadViewer
               fileList={sessions.length > 1 ? fileList : null}
               activeVisible={!hidden.includes(id)}
+              hiddenFiles={hidden}
               overlays={overlays}
               customGrid={
                 needsGrid && method === "custom" && to.shift === "grid"

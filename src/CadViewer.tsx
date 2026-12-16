@@ -48,6 +48,7 @@ type Overlay = {
 };
 type Props = {
   overlays?: Overlay[];
+  hiddenFiles?: number[];
   activeVisible?: boolean;
   fileList?: React.ReactNode;
   cluster?: boolean;
@@ -65,6 +66,7 @@ type Props = {
 
 export function CadViewer({
   overlays,
+  hiddenFiles,
   activeVisible = true,
   fileList,
   cluster,
@@ -156,6 +158,7 @@ export function CadViewer({
           return [
             {
               ...m,
+              fileId: extra?.id,
               layer: extra ? extra.id + " · " + m.layer : m.layer,
               coords,
             },
@@ -172,14 +175,13 @@ export function CadViewer({
             : [],
         ) ?? [])
       : [];
-    return [...others, ...(activeVisible ? collect(data, selected) : [])];
+    return [...others, ...collect(data, selected)];
   }, [
     data,
     geographic,
     onlySelection,
     selected,
     isResult,
-    activeVisible,
     overlays,
     crs,
     planProjection,
@@ -193,9 +195,11 @@ export function CadViewer({
   const visible = useMemo(
     () =>
       features.filter(
-        (f) => !hidden.has(f.layer) && (labels || f.text == null),
+        (f) =>
+          (f.fileId == null ? activeVisible : !hiddenFiles?.includes(f.fileId)) &&
+          !hidden.has(f.layer) && (labels || f.text == null),
       ),
-    [features, hidden, labels],
+    [features, hidden, labels, activeVisible, hiddenFiles],
   );
   const bounds = useMemo(() => {
     const b = L.latLngBounds([]);

@@ -1771,3 +1771,4 @@ th {
 .controls .dxf-merge label{display:block;margin:10px 0}
 .controls .dxf-merge .merge-entry{display:flex}
 .dropzone span{max-width:100%;overflow-wrap:anywhere}
+.cad-info>span:last-child{min-width:24ch;white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
