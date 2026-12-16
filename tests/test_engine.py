@@ -228,3 +228,32 @@ def test_r12_encoding(tmp_path,fmt):
     r,output=process_file(str(file),GRID)
     assert not r["blockers"],r["blockers"]
     assert "München" in output
+
+
+def test_zone_change_without_cleanup_or_height_change():
+    from engine import process_document
+    source = ezdxf.new("R2018")
+    source.units = 6
+    for _ in range(2):
+        source.modelspace().add_point((691000, 5349700, 475.8))
+    for direction, code in [("utm-25833", 25833), ("25833-utm", 25832)]:
+        report, output = process_document(source, GRID, options={"direction":direction})
+        assert report["grid"] is None and not report["omitted"]
+        source = ezdxf.read(io.StringIO(output))
+        assert len(source.modelspace()) == 2
+        expected = Transformer.from_crs(25832,code,always_xy=True).transform(691000,5349700)
+        for e in source.modelspace():
+            assert tuple(e.dxf.location) == pytest.approx((*expected,475.8),abs=1e-6)
+
+
+def test_db_ref_and_catalog():
+    from engine import SYSTEMS
+    import json
+    assert SYSTEMS == json.loads((ROOT / "catalog.json").read_text())
+    actual = make_transform(GRID, "5684-utm").transform(4468490,5348320)
+    expected = Transformer.from_crs(5684,25832,always_xy=True).transform(4468490,5348320)
+    assert actual == pytest.approx(expected,abs=.002)
+    for key in SYSTEMS:
+        xy = make_transform(GRID, "utm-"+key).transform(691000,5349700,errcheck=True)
+        back = make_transform(GRID, key+"-utm").transform(*xy,errcheck=True)
+        assert back == pytest.approx((691000,5349700),abs=.01), key

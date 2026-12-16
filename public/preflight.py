@@ -4,6 +4,8 @@ Cluster policy follows mradeck/geodata-inspector-cleaner (e4a2721):
 1 km connectivity, bounds-centre representatives, >=60% dominance.
 Recommendations never remove anything without a user selection.
 """
+from pathlib import Path
+import json
 import math
 import re
 from collections import Counter, defaultdict
@@ -42,36 +44,48 @@ def read_document(filename):
 QGIS_SYMBOL = re.compile(r"symbolLayer\d+")
 
 
-# Full-coordinate ranges (metres) of the two supported systems do not overlap:
-# GK4 eastings carry the zone prefix 4 (x_0 = 4,500,000), UTM32 eastings here
-# are given without zone prefix. Northings cover Germany in both systems.
-EASTING = {"gk4": (4_000_000, 5_000_000), "utm": (100_000, 1_000_000)}
-NORTHING = (5_000_000, 6_200_000)
-DIRECTIONS = {"gk4": "gk4-utm", "utm": "utm-gk4"}
-LABELS = {"gk4": "full GK4 metres (X=Rechtswert with prefix 4, Y=Hochwert)", "utm": "UTM32 metres without zone prefix (X=easting, Y=northing)"}
+# Same EPSG definitions as the browser, always X east, Y north in metres.
+SYSTEMS = json.loads((Path(__file__).resolve().parents[1] / "catalog.json").read_text())
+AUTO = {"utm": 0, "5520": 1, "31466": 2, "31467": 3, "gk4": 4, "31469": 5,
+        "5649": 31, "4647": 32, "5650": 33}
+LABELS = {k: v["name"] for k, v in SYSTEMS.items()}
+DIRECTIONS = {k: k + ("-gk4" if k == "utm" else "-utm") for k in SYSTEMS}
+
+
+def plausible_bounds(key, b):
+    if key in ("4839", "5243", "3068", "3034", "3035", "3857", "5596"):
+        limits = {"3068": (-50000, -50000, 120000, 100000),
+                  "3034": (3000000, 2000000, 5000000, 3500000),
+                  "3035": (3000000, 2000000, 5000000, 4000000),
+                  "3857": (400000, 5600000, 2000000, 8000000),
+                  "5596": (800000, 5700000, 1200000, 6300000)}
+        x, y, X, Y = limits.get(key, (-600000, -600000, 600000, 600000))
+    else:
+        offset = re.search(r"\+x_0=(\d+)", SYSTEMS[key]["proj"])
+        centre = int(offset[1]) if offset else 500000
+        x, y, X, Y = centre-500000, 5000000, centre+500000, 6250000
+    return x <= b[0] <= b[2] <= X and y <= b[1] <= b[3] <= Y
 
 
 def coordinate_system(b):
-    for name, (low, high) in EASTING.items():
-        if low <= b[0] <= b[2] <= high and NORTHING[0] <= b[1] <= b[3] <= NORTHING[1]:
-            return name
-    return None
+    return next((k for k in AUTO if plausible_bounds(k,b) and (k != "utm" or b[0] >= 100000)), None)
 
 
 def detect_system(entries, direction="auto"):
-    """Range heuristic as in geodata-inspector-cleaner: no CRS metadata in DXF,
-    so the coordinate ranges decide; a forced direction overrides detection."""
     counts = Counter(coordinate_system(e["bounds"]) for e in entries if e["bounds"])
-    known = {k: counts.get(k, 0) for k in EASTING}
-    if direction in DIRECTIONS.values():
-        source, mode = next(k for k, v in DIRECTIONS.items() if v == direction), "manual"
-    elif any(known.values()):
-        source, mode = max(known, key=known.get), "detected"
+    known = {k: counts[k] for k in AUTO if counts[k] or k in ("utm","gk4")}
+    if direction != "auto":
+        source, target = direction.split("-")
+        if source not in SYSTEMS or target not in SYSTEMS:
+            raise ValueError("Unknown CRS")
+        mode = "manual"
     else:
-        source, mode = None, "unknown"
-    return {"source": source, "direction": DIRECTIONS.get(source), "mode": mode,
-            "counts": {**known, "other": sum(counts.values()) - sum(known.values())},
-            "mixed": all(known.values())}
+        source = max(known,key=known.get) if any(known.values()) else None
+        mode = "detected" if source else "unknown"
+        direction = DIRECTIONS.get(source)
+    return {"source": source, "direction": direction, "mode": mode,
+            "counts": {**known, "other": counts[None]},
+            "mixed": sum(bool(n) for n in known.values()) > 1}
 
 
 def symbol_size(source, name, cache):
@@ -253,9 +267,9 @@ def inspect_document(source, audit=None, distance=1000, direction="auto"):
     crs = detect_system(entries, direction)
     for row in entries:
         if row["bounds"]:
-            row["plausible"] = crs["source"] is not None and coordinate_system(row["bounds"]) == crs["source"]
+            row["plausible"] = crs["source"] is not None and plausible_bounds(crs["source"], row["bounds"])
             if not row["plausible"] and not row["reason"]:
-                row["reason"] = f"Outside the {LABELS[crs['source']]} range; review CRS / location." if crs["source"] else "Neither GK4 nor UTM32 coordinate range; review CRS / location."
+                row["reason"] = f"Outside the {LABELS[crs['source']]} range; review CRS / location." if crs["source"] else "Unknown coordinate range; review CRS / location."
     duplicates = find_duplicates(source, entries)
     clusters, conservative = cluster_entries(entries, distance)
     plausible = [c for c in clusters if c["plausible"]]

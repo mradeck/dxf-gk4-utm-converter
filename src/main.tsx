@@ -1,3 +1,4 @@
+import { systems, fileDirection } from "./crs";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -69,19 +70,11 @@ type Report = {
   sourceBounds: number[] | null;
   targetBounds: number[] | null;
   geographicBounds?: [number[], number[]];
-  grid: { from: string; to: string; subgrids: number; sha256: string };
+  grid: null | { from: string; to: string; subgrids: number; sha256: string };
   samples: { source: number[]; target: number[] }[];
 };
-type Direction = "gk4-utm" | "utm-gk4";
-const SYSTEMS = {
-  gk4: { name: "DHDN / GK Zone 4", epsg: "EPSG:31468", axes: "GK4 X / Y" },
-  utm: {
-    name: "ETRS89 / UTM Zone 32N",
-    epsg: "EPSG:25832",
-    axes: "UTM32 E / N",
-  },
-};
-const VERSION = "26.19.1";
+type Direction = string;
+const VERSION = "26.20.0";
 const authority =
   "https://www.ldbv.bayern.de/vermessung/utm_umstellung/trans_geofach.html";
 const dict = {
@@ -89,11 +82,11 @@ const dict = {
     subtitle: "Koordinaten für CAD-Pläne",
     chip: "DXF bleibt lokal · OSM-Karte online",
     goodToKnow: "Gut zu wissen",
-    eyebrow: "GK4 ⇄ UTM32 · LOKAL IM BROWSER",
+    eyebrow: "GK · UTM · DB_REF · LOKAL IM BROWSER",
     title: "Neue Koordinaten.",
     title2: "Dein Plan bleibt deiner.",
     intro:
-      "DXF-Dateien analysieren und zwischen Gauß-Krüger (GK4) und ETRS89 / UTM32 transformieren – die Richtung wird aus den Koordinaten erkannt. Mit nachvollziehbarer Gittertransformation und Prüfprotokoll.",
+      "DXF prüfen, bereinigen und zwischen deutschen Koordinatensystemen umrechnen. Quelle und Ziel in Schritt 02 wählen.",
     source: "Ausgangssystem",
     target: "Zielsystem",
     local: "Kein Datei-Upload",
@@ -160,8 +153,7 @@ const dict = {
     duplicatesRemoved: "Objekt-Duplikate entfernt",
     report: "Prüfprotokoll",
     download: "DXF herunterladen",
-    noCrs:
-      "Weder GK4- noch UTM32-Koordinaten erkannt. Bitte in Schritt 02 die Richtung wählen oder die Datei prüfen.",
+    noCrs: "Bitte in Schritt 02 das Quellsystem wählen.",
     summary: "Ergebnis prüfen & herunterladen",
     changes: "Was sich beim Export ändert",
     technical: "Technische Prüfmeldungen",
@@ -181,9 +173,9 @@ const dict = {
     toleranceHelp:
       "Bögen, Kreise, Splines und Polylinien werden als 3D-Polylinien exportiert. Die Einstellung steuert die Segmentierung (Standard 5 mm); sie ist keine Aussage zur absoluten Lagegenauigkeit. Geraden werden bei Bedarf zusätzlich unterteilt. Flächen und Netze behalten ihre Topologie; ihre Innenflächen werden nicht verdichtet.",
     fileHelp:
-      "Erwartet werden vollständige Koordinaten in Metern: GK4 mit X = Rechtswert (etwa 4,5 Millionen, führende Zonenziffer 4) oder UTM32 ohne Zonenziffer (X = Ostwert etwa 0,2–1 Million), jeweils Y = Hochwert. Die Richtung wird wie im Geodata Inspector aus den Wertebereichen erkannt, DXF enthält meist keine CRS-Angabe. Keine vertauschten Achsen, lokalen Baukoordinaten, Millimeter oder DWG. Die Analyse startet direkt nach dem Laden.",
+      "Vollständige Meterkoordinaten mit X als Ostwert und Y als Nordwert. Lokale Systeme vorab georeferenzieren.",
     crsHelp:
-      "GK4: DHDN / Bessel, Mittelmeridian 12°, 3°-Streifen. UTM32: ETRS89 / GRS80, Mittelmeridian 9°, 6°-Zone. UTM-Ausgabe ohne vorangestellte Zonenziffer 32, GK4-Ausgabe mit Zonenziffer 4. Z-Werte werden weder in der Höhe noch im Höhenbezug geändert.",
+      "UTM mit oder ohne Zonenpräfix auswählen. DB_REF explizit wählen. Keine Höhenumrechnung.",
     limits:
       "Unterstützt: Punkte, Linien, 2D-/3D-Polylinien, Bögen, Kreise, Ellipsen, Splines, Texte, ebene Schraffuren, 3D-Flächen/Netze, gleichmäßig skalierte Blöcke sowie darstellbare Bemaßungen/Multileader. Nicht sicher übertragbare Objekte werden protokolliert und nach Bestätigung ausgelassen, etwa XREF, Proxy-/ACIS-Objekte, breite Polylinien, XCLIP und gespiegelte/ungleichmäßig skalierte Blöcke. Ein betroffener Block wird vollständig ausgelassen. Falsche Einheiten, ungültige Gitter, unlesbare Dateien oder fehlerhafte/leere Ausgaben bleiben gesperrt. Keine DWG-Dateien.",
     modelHelp:
@@ -215,11 +207,11 @@ const dict = {
     subtitle: "Coordinates for CAD drawings",
     chip: "DXF stays local · OSM map online",
     goodToKnow: "Good to know",
-    eyebrow: "GK4 ⇄ UTM32 · IN YOUR BROWSER",
+    eyebrow: "GK · UTM · DB_REF · IN YOUR BROWSER",
     title: "New coordinates.",
     title2: "Your drawing stays yours.",
     intro:
-      "Analyze DXF files and transform between Gauss–Krüger (GK4) and ETRS89 / UTM32 – the direction is detected from the coordinates. With an explicit grid transformation and an inspection report.",
+      "Inspect and clean DXF files and transform between German coordinate systems. Choose source and target in step 02.",
     source: "Source system",
     target: "Target system",
     local: "No file upload",
@@ -284,8 +276,7 @@ const dict = {
     duplicatesRemoved: "Object duplicates removed",
     report: "Inspection report",
     download: "Download DXF",
-    noCrs:
-      "Neither GK4 nor UTM32 coordinates detected. Choose the direction in step 02 or check the file.",
+    noCrs: "Select a source CRS in step 02.",
     summary: "Check result & download",
     changes: "What changes during export",
     technical: "Technical inspection messages",
@@ -305,9 +296,9 @@ const dict = {
     toleranceHelp:
       "Arcs, circles, splines and polylines are exported as 3D polylines. This setting controls segmentation (default 5 mm), not absolute positional accuracy. Lines are subdivided where needed. Faces and meshes retain their topology; their interiors are not densified.",
     fileHelp:
-      "Full coordinates in metres are required: GK4 with X = easting (about 4.5 million, zone prefix 4) or UTM32 without zone prefix (X = easting about 0.2–1 million), Y = northing in both. As in Geodata Inspector, the direction is detected from the coordinate ranges; DXF rarely stores a CRS. No swapped axes, local site coordinates, millimetres or DWG. Analysis starts right after loading.",
+      "Use metres, X east and Y north. Georeference local coordinates first.",
     crsHelp:
-      "GK4: DHDN / Bessel, central meridian 12°, 3° strip. UTM32: ETRS89 / GRS80, central meridian 9°, 6° zone. UTM output has no leading zone number 32, GK4 output keeps zone prefix 4. Z values and the vertical datum are unchanged.",
+      "UTM mit oder ohne Zonenpräfix auswählen. DB_REF explizit wählen. Keine Höhenumrechnung.",
     limits:
       "Supported: points, lines, 2D/3D polylines, arcs, circles, ellipses, splines, text, horizontal hatches, 3D faces/meshes, uniformly scaled blocks and renderable dimensions/multileaders. Objects that cannot be safely converted are reported and omitted after confirmation, including XREF, proxy/ACIS objects, wide polylines, XCLIP and mirrored/non-uniform blocks. An affected block is omitted entirely. Wrong units, invalid grids, unreadable files and invalid/empty outputs still block export. No DWG files.",
     modelHelp:
@@ -576,7 +567,7 @@ function App() {
   useEffect(() => applyThemeMode(themeMode), [themeMode]);
   useEffect(() => {
     document.documentElement.lang = lang;
-    document.title = `DXF Coordinate Forge v${VERSION} · GK4 ⇄ UTM32`;
+    document.title = `DXF Coordinate Forge v${VERSION} · GK · UTM · DB_REF`;
   }, [lang]);
   useEffect(() => () => worker.current?.terminate(), []);
   useEffect(() => {
@@ -675,7 +666,12 @@ function App() {
       const data = useDemo ? null : await chosen!.arrayBuffer();
       if (task !== taskRef.current) return;
       getWorker().postMessage(
-        { type: "inspect", demo: useDemo, file: data },
+        {
+          type: "inspect",
+          demo: useDemo,
+          file: data,
+          direction: useDemo ? "auto" : fileDirection(chosen!.name),
+        },
         data ? [data] : [],
       );
     } catch (e) {
@@ -698,7 +694,7 @@ function App() {
       setError(t.noCrs);
       return;
     }
-    if (method === "custom" && !grid) {
+    if (needsGrid && method === "custom" && !grid) {
       setError(t.missingGrid);
       return;
     }
@@ -706,7 +702,8 @@ function App() {
     setStage("processing");
     const task = ++taskRef.current;
     try {
-      const gridData = method === "custom" ? await grid!.arrayBuffer() : null;
+      const gridData =
+        needsGrid && method === "custom" ? await grid!.arrayBuffer() : null;
       if (task !== taskRef.current) return;
       worker.current!.postMessage(
         {
@@ -761,10 +758,12 @@ function App() {
           : t.next4;
   const direction: Direction =
     report?.direction ?? inventory?.crs.direction ?? "gk4-utm";
-  const [from, to] =
-    direction === "utm-gk4"
-      ? [SYSTEMS.utm, SYSTEMS.gk4]
-      : [SYSTEMS.gk4, SYSTEMS.utm];
+  const [from, to] = direction.split("-").map((k) => systems[k]);
+  const needsGrid = (from.shift === "grid") !== (to.shift === "grid");
+  const methodNote =
+    lang === "de"
+      ? "Horizontale Transformation · Z unverändert. DB_REF über sieben Parameter. Historische Systeme können im Meterbereich abweichen."
+      : "Horizontal transformation · Z unchanged. Seven parameters for DB_REF. Historical systems may differ by metres.";
   return (
     <>
       <header className="topbar">
@@ -789,7 +788,10 @@ function App() {
           <span />
           <span>{t.chip}</span>
         </div>
-        <nav className="top-actions" aria-label={lang === "de" ? "App-Menü" : "App menu"}>
+        <nav
+          className="top-actions"
+          aria-label={lang === "de" ? "App-Menü" : "App menu"}
+        >
           <HeaderInfoActions lang={lang} onOpen={setChromeDialog} />
           <button
             className="button button-quiet theme-button"
@@ -951,17 +953,19 @@ function App() {
                 <ArrowRight size={15} />
               </button>
             </section>
-            <div className="notice">
-              <TriangleAlert size={20} />
-              <div>
-                <strong>{t.notice}</strong>
-                <p>{method === "beta" ? t.betaNotice : t.customNotice}</p>
-                <a href={authority} target="_blank" rel="noreferrer">
-                  {t.authority}
-                  <ExternalLink size={12} />
-                </a>
+            {needsGrid && (
+              <div className="notice">
+                <TriangleAlert size={20} />
+                <div>
+                  <strong>{t.notice}</strong>
+                  <p>{method === "beta" ? t.betaNotice : t.customNotice}</p>
+                  <a href={authority} target="_blank" rel="noreferrer">
+                    {t.authority}
+                    <ExternalLink size={12} />
+                  </a>
+                </div>
               </div>
-            </div>
+            )}
           </aside>
           <div className="results">
             {inventory && selection ? (
@@ -972,6 +976,13 @@ function App() {
                 busy={busy}
                 lang={lang}
                 onReinspect={reinspect}
+                onTarget={(direction) => {
+                  invalidate();
+                  setInventory({
+                    ...inventory,
+                    crs: { ...inventory.crs, direction },
+                  });
+                }}
                 onChange={(v) => {
                   setSelection(v);
                   invalidate();
@@ -991,48 +1002,54 @@ function App() {
                 <span className="step">03</span>
                 {t.step2}
               </h2>
-              <label htmlFor="method">
-                {t.method}
-                <Info title={t.method}>{t.methodHelp}</Info>
-              </label>
-              <select
-                id="method"
-                disabled={busy}
-                value={method}
-                onChange={(e) => {
-                  setMethod(e.target.value);
-                  invalidate();
-                }}
-              >
-                <option value="beta">{t.beta}</option>
-                <option value="custom">{t.custom}</option>
-              </select>
-              {method === "custom" && (
-                <div className="custom-grid">
-                  <button
+              {needsGrid ? (
+                <>
+                  <label htmlFor="method">
+                    {t.method}
+                    <Info title={t.method}>{t.methodHelp}</Info>
+                  </label>
+                  <select
+                    id="method"
                     disabled={busy}
-                    className="secondary"
-                    onClick={() => gridInput.current?.click()}
-                  >
-                    <Upload size={16} />
-                    {grid?.name || t.grid}
-                  </button>
-                  <small>{t.gridHint}</small>
-                  <input
-                    hidden
-                    ref={gridInput}
-                    type="file"
-                    accept=".gsb"
+                    value={method}
                     onChange={(e) => {
-                      const g = e.target.files?.[0];
+                      setMethod(e.target.value);
                       invalidate();
-                      if (g && g.size > 256 * 1024 * 1024) {
-                        setGrid(null);
-                        setError(t.gridLarge);
-                      } else setGrid(g || null);
                     }}
-                  />
-                </div>
+                  >
+                    <option value="beta">{t.beta}</option>
+                    <option value="custom">{t.custom}</option>
+                  </select>
+                  {needsGrid && method === "custom" && (
+                    <div className="custom-grid">
+                      <button
+                        disabled={busy}
+                        className="secondary"
+                        onClick={() => gridInput.current?.click()}
+                      >
+                        <Upload size={16} />
+                        {grid?.name || t.grid}
+                      </button>
+                      <small>{t.gridHint}</small>
+                      <input
+                        hidden
+                        ref={gridInput}
+                        type="file"
+                        accept=".gsb"
+                        onChange={(e) => {
+                          const g = e.target.files?.[0];
+                          invalidate();
+                          if (g && g.size > 256 * 1024 * 1024) {
+                            setGrid(null);
+                            setError(t.gridLarge);
+                          } else setGrid(g || null);
+                        }}
+                      />
+                    </div>
+                  )}
+                </>
+              ) : (
+                <p>{methodNote}</p>
               )}
               <label htmlFor="tol">
                 {t.tolerance}
@@ -1089,10 +1106,7 @@ function App() {
                     {
                       t[
                         stage as
-                          | "runtime"
-                          | "libraries"
-                          | "processing"
-                          | "inspecting"
+                          "runtime" | "libraries" | "processing" | "inspecting"
                       ]
                     }
                   </p>
@@ -1415,8 +1429,11 @@ function App() {
                                 selection,
                               },
                               file: nameRef.current,
-                              gridName:
-                                method === "beta" ? "BETA2007.gsb" : grid?.name,
+                              gridName: !needsGrid
+                                ? null
+                                : method === "beta"
+                                  ? "BETA2007.gsb"
+                                  : grid?.name,
                               createdAt: new Date().toISOString(),
                               scope: t.modelHelp,
                               warning: t.warningIntro,

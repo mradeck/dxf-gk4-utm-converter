@@ -1,5 +1,9 @@
 # Changelog
 
+## 26.20.0 — 2026-12-16
+
+- Independent projected source and target, UTM zone changes, horizontal DB_REF and filename hints.
+
 ## 26.19.1 — 2026-11-02
 
 - “About me” now describes DXF Coordinate Forge instead of Geodata Inspector & Cleaner (DE/EN).

@@ -1,6 +1,6 @@
 """Horizontal DXF transformation. Same engine runs in CPython tests and Pyodide.
 
-Entity failures are omitted atomically and require explicit partial-export consent.
+Entity failures are omitted atomically and listed in the inspection report.
 Export is a NEW model-space drawing, not a lossless CAD document migration.
 """
 import io
@@ -19,17 +19,16 @@ from ezdxf.layouts import VirtualLayout
 from ezdxf.entities import Point
 from ezdxf.colors import DXF_DEFAULT_COLORS, int2rgb, aci2rgb
 from pyproj import Transformer, network
-from preflight import read_document, inspect_document, issue, QGIS_SYMBOL, EASTING, NORTHING, LABELS
+from preflight import read_document, inspect_document, issue, QGIS_SYMBOL, SYSTEMS, plausible_bounds, LABELS
 
 network.set_network_enabled(False)
-VERSION = "26.19.1"
+VERSION = "26.20.0"
 LIMIT = 1_000_000
 SUPPORTED = {"POINT", "LINE", "LWPOLYLINE", "POLYLINE", "CIRCLE", "ARC", "ELLIPSE", "SPLINE", "3DFACE", "SOLID", "TRACE", "MESH", "TEXT", "MTEXT", "HATCH", "INSERT", "DIMENSION", "ARC_DIMENSION", "LARGE_RADIAL_DIMENSION", "MULTILEADER", "MLEADER"}
 
 
-GK4 = "+proj=tmerc +lat_0=0 +lon_0=12 +k=1 +x_0=4500000 +y_0=0 +ellps=bessel"
-UTM32 = "+proj=utm +zone=32 +ellps=GRS80"
-CRS = {"gk4-utm": ("EPSG:31468", "EPSG:25832"), "utm-gk4": ("EPSG:25832", "EPSG:31468")}
+CRS = {f"{a}-{b}": (f"EPSG:{u['code']}", f"EPSG:{v['code']}")
+       for a,u in SYSTEMS.items() for b,v in SYSTEMS.items()}
 
 
 def nearest_aci(true_color):
@@ -37,19 +36,38 @@ def nearest_aci(true_color):
     return min(range(1, 256), key=lambda i: sum((a - b) ** 2 for a, b in zip(rgb, int2rgb(DXF_DEFAULT_COLORS[i]))))
 
 
+def datum_steps(system, grid):
+    shift = system["shift"]
+    if not shift:
+        return []
+    if shift == "grid":
+        return [f"+proj=hgridshift +grids={os.path.abspath(grid)}"]
+    # EPSG rotations expressed in position-vector convention. Preserve CAD Z.
+    params = " ".join(f"+{k}={v}" for k,v in zip("x y z rx ry rz s".split(),shift.split(",")))
+    ellipsoid = system["proj"].split("+ellps=")[1].split()[0]
+    return ["+proj=push +v_3", f"+proj=cart +ellps={ellipsoid}",
+            f"+proj=helmert {params} +convention=position_vector",
+            "+inv +proj=cart +ellps=GRS80", "+proj=pop +v_3"]
+
+
 def make_transform(grid, direction="gk4-utm"):
-    # Explicit operation: NEVER fall back to a null grid or ballpark Helmert.
-    # UTM -> GK4 applies the same NTv2 grid inversely (PROJ iterates the inverse).
-    grid = os.path.abspath(grid)
-    if direction == "utm-gk4":
-        return Transformer.from_pipeline(f"+proj=pipeline +step +inv {UTM32} +step +inv +proj=hgridshift +grids={grid} +step {GK4}")
-    return Transformer.from_pipeline(f"+proj=pipeline +step +inv {GK4} +step +proj=hgridshift +grids={grid} +step {UTM32}")
+    source, target = [SYSTEMS[k] for k in direction.split("-")]
+    if source == target:
+        return Transformer.from_pipeline("+proj=noop")
+    steps = ["+inv " + source["proj"]]
+    if source["shift"] != target["shift"]:
+        steps.extend(datum_steps(source, grid))
+        for step in reversed(datum_steps(target, grid)):
+            steps.append(step[5:] if step.startswith("+inv ") else "+inv " + step)
+    steps.append(target["proj"])
+    return Transformer.from_pipeline("+proj=pipeline +step " + " +step ".join(steps))
 
 
 def make_geographic(grid, direction="gk4-utm"):
-    # Preview only: target coordinates -> ETRS89 lon/lat in degrees.
-    target = UTM32 if direction == "gk4-utm" else f"{GK4} +step +proj=hgridshift +grids={os.path.abspath(grid)}"
-    return Transformer.from_pipeline(f"+proj=pipeline +step +inv {target} +step +proj=unitconvert +xy_in=rad +xy_out=deg")
+    target = SYSTEMS[direction.split("-")[1]]
+    steps = ["+inv " + target["proj"], *datum_steps(target, grid),
+             "+proj=unitconvert +xy_in=rad +xy_out=deg"]
+    return Transformer.from_pipeline("+proj=pipeline +step " + " +step ".join(steps))
 
 
 def inspect_grid(filename):
@@ -123,8 +141,7 @@ class Conversion:
         if not all(math.isfinite(v) for v in p):
             raise ValueError("Non-finite coordinate.")
         # Full source coordinates required. Prevent swapped axes, local drawings and the other system.
-        low, high = EASTING[self.system]
-        if not (low <= p.x <= high and NORTHING[0] <= p.y <= NORTHING[1]):
+        if not plausible_bounds(self.system, (p.x,p.y,p.x,p.y)):
             raise ValueError(f"Coordinates do not look like {LABELS[self.system]}.")
         x, y = self.tr.transform(p.x, p.y, errcheck=True)
         if not math.isfinite(x + y):
@@ -443,10 +460,14 @@ class Conversion:
 
 
 def process_document(source, grid, tolerance=0.005, options=None, audit=None):
-    metadata = inspect_grid(grid)
+    direction = (options or {}).get("direction") or "gk4-utm"
+    source_key, target_key = direction.split("-")
+    shifts = [SYSTEMS[key]["shift"] for key in (source_key, target_key)]
+    metadata = inspect_grid(grid) if "grid" in shifts else None
     conversion = Conversion(source, grid, tolerance, options, audit)
     report = conversion.run()
-    report["grid"] = metadata
+    report["grid"] = metadata if shifts[0] != shifts[1] else None
+    report["operation"] = conversion.tr.definition
     output = None
     if not report["blockers"]:
         audit = conversion.output.audit()

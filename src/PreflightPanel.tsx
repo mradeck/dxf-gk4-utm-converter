@@ -1,3 +1,4 @@
+import { keys, label } from "./crs";
 import { useMemo, useState } from "react";
 import { ExternalLink, Filter, Search } from "lucide-react";
 import {
@@ -15,22 +16,27 @@ export function PreflightPanel({
   onChange,
   busy,
   onReinspect,
+  onTarget,
   lang,
 }: {
   inventory: Inventory;
   selection: Selection;
   onChange: (v: Selection) => void;
   busy: boolean;
+  onTarget: (direction: string) => void;
   onReinspect: (distance: number, direction: string) => void;
   lang: "de" | "en";
 }) {
   const de = lang === "de",
     txt = (a: string, b: string) => (de ? a : b);
   const [distance, setDistance] = useState(String(inventory.distance));
-  const direction =
-    inventory.crs.mode === "manual" ? inventory.crs.direction! : "auto";
-  const crsName = (s: "gk4" | "utm" | null) =>
-    s === "gk4" ? "GK4 (EPSG:31468)" : s === "utm" ? "UTM32 (EPSG:25832)" : "—";
+  const direction = inventory.crs.direction || "auto";
+  const [source, targetKey] = direction.split("-");
+  const choices = keys.map((k) => (
+    <option key={k} value={k}>
+      {label(k)}
+    </option>
+  ));
   const [focus, setFocus] = useState(inventory.primary ?? "");
   const [search, setSearch] = useState("");
   const [flaggedOnly, setFlaggedOnly] = useState(true);
@@ -135,49 +141,60 @@ export function PreflightPanel({
       >
         <strong>
           {inventory.crs.mode === "manual"
-            ? txt("Richtung manuell gewählt", "Direction chosen manually")
+            ? txt(
+                "CRS aus Auswahl oder Dateiname",
+                "CRS from selection or filename",
+              )
             : inventory.crs.source
-              ? txt("Koordinatensystem erkannt", "Coordinate system detected")
+              ? txt("CRS-Vorschlag", "Suggested CRS")
               : txt(
                   "Koordinatensystem nicht erkannt",
                   "Coordinate system not detected",
                 )}
-          : {crsName(inventory.crs.source)} →{" "}
-          {crsName(
-            inventory.crs.source === "gk4"
-              ? "utm"
-              : inventory.crs.source === "utm"
-                ? "gk4"
-                : null,
-          )}
         </strong>
         <p>
           {txt(
-            `Objekte im GK4-Bereich: ${inventory.crs.counts.gk4} · im UTM32-Bereich: ${inventory.crs.counts.utm} · sonstige: ${inventory.crs.counts.other}. Wie im Geodata Inspector aus den Wertebereichen bestimmt (DXF enthält meist keine CRS-Angabe).`,
-            `Objects in GK4 range: ${inventory.crs.counts.gk4} · in UTM32 range: ${inventory.crs.counts.utm} · other: ${inventory.crs.counts.other}. Determined from coordinate ranges as in Geodata Inspector (DXF rarely stores a CRS).`,
+            "Vorschlag prüfen. Ohne Zonenpräfix wird UTM32 angenommen. DB_REF und DHDN haben ähnliche Werte. Z bleibt unverändert.",
+            "Verify the suggestion. Unprefixed UTM defaults to zone 32. DB_REF and DHDN have similar ranges. Z is unchanged.",
           )}
           {inventory.crs.mixed &&
             txt(
-              " Beide Systeme kommen vor: Objekte des anderen Systems sind als auffällig markiert.",
-              " Both systems occur: objects in the other system are flagged.",
+              " Mehrere Koordinatenbereiche gefunden.",
+              " Mixed coordinate ranges detected.",
             )}
         </p>
         <label className="crs-choice">
-          {txt("Richtung", "Direction")}
+          {txt("Quelle", "Source")}
           <select
-            value={direction}
             disabled={busy}
+            value={source}
             onChange={(e) =>
-              onReinspect(Number(inventory.distance), e.target.value)
+              onReinspect(
+                inventory.distance,
+                e.target.value === "auto"
+                  ? "auto"
+                  : e.target.value + "-" + (targetKey || "utm"),
+              )
             }
           >
             <option value="auto">
               {txt("Automatisch erkennen", "Detect automatically")}
             </option>
-            <option value="gk4-utm">GK4 → UTM32</option>
-            <option value="utm-gk4">UTM32 → GK4</option>
+            {choices}
           </select>
         </label>
+        {targetKey && (
+          <label className="crs-choice">
+            {txt("Ziel", "Target")}
+            <select
+              disabled={busy}
+              value={targetKey}
+              onChange={(e) => onTarget(source + "-" + e.target.value)}
+            >
+              {choices}
+            </select>
+          </label>
+        )}
       </div>
       <div className="stats">
         <div>
@@ -416,7 +433,7 @@ export function PreflightPanel({
                   </td>
                   <td>
                     {!c.plausible
-                      ? txt("GK4-unplausibel", "GK4 implausible")
+                      ? txt("CRS prüfen", "Check CRS")
                       : c.id === inventory.primary
                         ? txt("Hauptbereich-Kandidat", "Main-area candidate")
                         : txt(
@@ -458,7 +475,10 @@ export function PreflightPanel({
             <div className="cluster-plot">
               <svg
                 role="img"
-                aria-label={txt("Fokusbereich in GK4", "Focus area in GK4")}
+                aria-label={txt(
+                  "Fokusbereich im Quellsystem",
+                  "Focus area in source CRS",
+                )}
                 viewBox={`${-pad} ${-pad} ${w + 2 * pad} ${h + 2 * pad}`}
               >
                 <g transform={`translate(0,${h}) scale(1,-1)`}>

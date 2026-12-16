@@ -32,6 +32,7 @@ async function init() {
   await py.runPythonAsync(
     "import micropip\nawait micropip.install(wheel_url, deps=False)",
   );
+  py.FS.writeFile("/home/catalog.json", await fetchBytes("/catalog.json"));
   py.FS.writeFile("/BETA2007.gsb", await fetchBytes("/grids/BETA2007.gsb"));
   py.FS.writeFile(
     "/home/pyodide/preflight.py",

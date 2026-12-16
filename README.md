@@ -1,8 +1,10 @@
 # DXF Coordinate Forge
 
+**English** · [Deutsch](README.de.md)
+
 [Open app](https://dxf-coordinate-forge.netlify.app/) · [Public source](https://github.com/mradeck/dxf-gk4-utm-converter)
 
-Local-first browser SPA: DXF model space between **DHDN / GK4 (EPSG:31468)** and **ETRS89 / UTM32N (EPSG:25832)**, in both directions; the direction is detected from the coordinates. Fixed X=easting, Y=northing in metres; Z unchanged. Header and look follow Geodata Inspector & Cleaner: app title with version, then “About” (About me, copyright), help “(i)”, interface button and language button. German/English UI (flag button, browser language on first visit), automatic/light/dark interface in the neutral grey/blue scheme shared by Michael Radeck's public apps, self-hosted Inter font (no font CDN), two footer bars (more apps; author, version, sources, help/contact and license dialogs, imprint, Ko-fi), automatic preflight on loading, selection, reported partial exports and actual DXF geometry over an OpenStreetMap background.
+Inspect and clean DXF model space in the browser. Choose source and target independently from 78 projected systems in [catalog.json](catalog.json). X is easting, Y is northing in metres and Z is unchanged.
 
 ## Run
 
@@ -16,7 +18,7 @@ Static Netlify deployment uses `dist/`. No server-side CAD processing, API keys 
 
 ## Geodesy
 
-Explicit PROJ pipelines: GK4 → UTM is inverse GK4/Bessel projection → NTv2 horizontal shift → UTM32/GRS80; UTM → GK4 runs the same steps in reverse, applying the NTv2 grid inversely (PROJ iterates the inverse shift). A GK4 → UTM → GK4 round trip reproduces the input below 1 µm. Never use an optional grid, null grid, automatic operation selection or silent Helmert fallback. Objects outside grid coverage are omitted and listed in the report. Source inputs must be full metres: GK4 with zone prefix 4 (easting 4.0–5.0 million) or UTM32 without zone prefix (easting 0.1–1.0 million), northing 5.0–6.2 million. As in Geodata Inspector, DXF carries no CRS metadata, so the direction follows the coordinate range of the majority of objects; it can be overridden in the preflight, and objects in the other system are flagged. Header units other than metre/unspecified block export; unspecified units are reported. Output is metre-based DXF R2018 or, on request, R2000 (AutoCAD 2000) for older software; for R2000, true colours are mapped to the nearest AutoCAD colour index, transparency is dropped and MESH entities are omitted with a note because R2000 cannot store them. UTM output has no leading zone number, GK4 output keeps prefix 4.
+The filename and model-space coordinate ranges suggest a source. Verify the suggestion. Six-digit UTM eastings default to zone 32 without a hint. DHDN and DB_REF share coordinate ranges. Explicit PROJ pipelines support UTM32 ↔ UTM33, DHDN with BeTA2007 and DB_REF with seven parameters. EPSG 9928–9935 filename hints select the horizontal DB_REF component only. No GNTRANS height conversion is applied. Historical datum shifts may differ by metres. Verify control points and area of use. Keep the same source and target for cleanup alone. Local systems require prior georeferencing.
 
 BeTA2007 is a **decimetre-level geotopographic transformation**, not an assured cadastral transformation. BY-KanU was withdrawn at the end of 2024; LDBV's public explanation is only “aus fachlichen Gründen”. BY-SAPOS has different geodetic foundations and cannot automatically replace a cadastral grid. A new empirical grid needs suitable common points and independent validation; this app does not manufacture accuracy by resampling.
 
@@ -43,14 +45,14 @@ Fatal errors still prevent export: unreadable files, invalid grids, incompatible
 The interface guides four numbered steps in reading order; a step bar with a “next step” hint shows the current state and links to each panel:
 
 1. **Choose & inspect a drawing** – drop a DXF (or use the sample); the preflight starts immediately.
-2. **Preflight & selection** – review the preselection (everything is selected by default).
-3. **Set the transformation** – BeTA2007 is bundled; optionally choose a custom NTv2 `.gsb`, then click *Transform selection*.
+2. **Preflight & selection** – review the preselection (exact duplicate copies are excluded by default).
+3. **Set the transformation** – For a DHDN datum change use BeTA2007 or a custom NTv2 grid. Click *Transform selection*.
 4. **Check result & download** – inspect the map/drawing preview and download the DXF and report.
 
 ## Preflight and cleanup
 
-1. Read the DXF locally, detect GK4 or UTM32 and inspect model-space objects **before transformation**.
-2. Review counts, spatial groups and implausible coordinates. Keep all by default; optionally exclude standalone POINTs, groups, layer/type combinations or individual objects. POINT filtering also applies inside decomposed blocks, without removing polyline/mesh vertices.
+1. Read the DXF locally, review the source CRS and inspect model-space objects **before transformation**.
+2. Review counts, spatial groups and implausible coordinates. Check duplicates; optionally exclude standalone POINTs, groups, layer/type combinations or individual objects. POINT filtering also applies inside decomposed blocks, without removing polyline/mesh vertices.
 3. Transform the selection. Review omissions and download a new DXF plus a complete JSON inspection report.
 
 Spatial policy is based on [Geodata Inspector & Cleaner](https://github.com/mradeck/geodata-inspector-cleaner/tree/e4a2721de903b5aedca6be469d8d51ff4a51621e): transitive object-centre clustering (default 1,000 m), a 60% main-area threshold, extent-inflation hints and no automatic deletion. The single cluster plausible in the source system is preferred as a main-area candidate; otherwise the largest cluster is used. Equally weighted groups remain ambiguous. Blocks/text use approximate anchors; this is a review aid, not proof of validity. Z=0 is only flagged alongside materially elevated geometry. INSERTs of QGIS symbol blocks (`symbolLayer<n>`, written by a QGIS DXF export with symbology) are flagged with their marker size; their size follows the symbology scale, not the drawing. They can be converted to POINTs at their insertion point (Z, layer and colour kept; circle/fill dropped; the POINT filter applies) or excluded in one click; re-exporting from QGIS with “No symbology” keeps points as POINT objects. Exact duplicates follow the Geodata Inspector policy (`src/duplicates/dxfDuplicates.ts`): numerically exact comparison of the entity’s DXF tags including Z, properties and all vertices, ignoring only handles (owner references canonicalized); groups are split into same-layer and cross-layer matches, A is the first object found and B a further copy. Every copy B is left out of the export by default (A stays; the loaded file is never changed); one button keeps the duplicates after all, and the individual object list shows each finding (“object duplicate of #… – removed/kept”). Step 04 counts removed copies in their own tile; the partial-export notice appears only when objects are really missing (other exclusions, conversion failures, audit losses). Spatial hashing avoids quadratic work for dense point sets; exhausting the cross-cell comparison budget conservatively merges neighbours and disables outlier recommendations.
@@ -72,7 +74,7 @@ GitHub Actions (`.github/workflows/tests.yml`) runs the build, the Python tests 
 
 ## Versioning
 
-Display: `Jahr.Push.Iteration` → `26.19.1` (two-digit year · running number of the GitHub push to `main` in that year · local iteration). npm: `26.19.1`.
+Display: `Jahr.Push.Iteration` → `26.20.0` (two-digit year · running number of the GitHub push to `main` in that year · local iteration). npm: `26.20.0`.
 
 Until 26.11.16.0 the scheme was `YY.MM.feature.fix`.
 
