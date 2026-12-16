@@ -1,6 +1,6 @@
 # Changelog
 
-## 26.20.3 — 2026-12-16
+## 26.21.1 — 2026-12-16
 
 - Local XYZ control points, mean height offset and spatial Helmert fit with separate horizontal and vertical residuals.
 
