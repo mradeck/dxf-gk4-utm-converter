@@ -1,11 +1,8 @@
 # Changelog
 
-## 26.20.2 — 2026-12-16
-
-- Map for spatial groups and outliers, adjustable coordinate grid in both viewers and more space beside layer counts.
-
 ## 26.20.1 — 2026-12-16
 
+- Map for spatial groups and outliers, adjustable coordinate grid in both viewers and more space beside layer counts.
 - Interactive source and result viewer with drawing and map modes, ALKIS, layer filters, labels and fullscreen.
 - Independent projected source and target, UTM zone changes, horizontal DB_REF and filename hints.
 
