@@ -1,5 +1,13 @@
 # Changelog
 
+## 26.12.1.2 — 2026-12-18
+
+- Bind imported layers to the output drawing’s material and plot style to prevent handle collisions during merge.
+
+## 26.12.1.1 — 2026-12-18
+
+- Show signed segment grade in the 3D tooltip. Report unsupported entities without a layer during merge. Adopt year.month.major.subversion.
+
 ## 26.23.1 — 2026-12-17
 
 - Show horizontal and spatial lengths and interpolated cursor elevation for 3D polylines. Preserve profile vertices in the result preview.

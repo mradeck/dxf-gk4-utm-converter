@@ -88,7 +88,7 @@ GitHub Actions (`.github/workflows/tests.yml`) runs the build, the Python tests 
 
 ## Versioning
 
-Display: `Jahr.Push.Iteration` → `26.23.1` (two-digit year · running number of the GitHub push to `main` in that year · local iteration). npm: `26.23.1`.
+Versions follow `YY.MM.major.subversion` (currently `26.12.1.2`). Small features and fixes increment the subversion. Major features or an explicit request increment the major version and reset the subversion to 0. Pushing alone does not change the version.
 
 Until 26.11.16.0 the scheme was `YY.MM.feature.fix`.
 
@@ -106,4 +106,4 @@ The result is an R2018 model-space DXF in metres. Prefixes such as `D01$0$` sepa
 
 Hover within seven pixels of visible DXF geometry in map or drawing view to see the file, layer, entity type and horizontal XY length. Closed boundaries display perimeter and area. Approximate measurements carry an ≈ sign.
 
-For 3D polylines the tooltip also shows the spatial length and interpolated Z at the nearest location on the segment. Vertical segments show their elevation range. Drawing units are assumed to be metres.
+For 3D polylines the tooltip also shows the spatial length and interpolated Z at the nearest location on the segment. Segment grade is 100 × ΔZ / horizontal distance in vertex order. Vertical segments show their elevation range and a dash for grade. Drawing units are assumed to be metres.
