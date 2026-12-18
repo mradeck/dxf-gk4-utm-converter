@@ -88,7 +88,7 @@ GitHub Actions (`.github/workflows/tests.yml`) runs the build, the Python tests 
 
 ## Versioning
 
-Versions follow `YY.MM.major.subversion` (currently `26.12.1.2`). Small features and fixes increment the subversion. Major features or an explicit request increment the major version and reset the subversion to 0. Pushing alone does not change the version.
+Versions follow `YY.MM.major.subversion` (currently `26.12.1.3`). Small features and fixes increment the subversion. Major features or an explicit request increment the major version and reset the subversion to 0. Pushing alone does not change the version.
 
 Until 26.11.16.0 the scheme was `YY.MM.feature.fix`.
 
@@ -99,6 +99,8 @@ MIT for original app code. Third-party licenses and grid provenance: `public/THI
 ## Multiple drawings and merged export
 
 Add DXFs together or one at a time. The eye beside each filename toggles visibility in drawing and map views. Click a filename to edit its selection. The merge uses each file’s object selection.
+
+Merging converts DATAflor `DFDTMVISPOINT` entities with a single XYZ position into standard 3D points. Coincident points are retained. The graphical elevation label is omitted.
 
 Open “Merge DXFs”, tick at least two files, choose a common target CRS and select “Merge drawings”. Visibility does not determine export selection. Register local drawings first. Check that height references agree before merging.
 

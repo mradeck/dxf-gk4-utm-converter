@@ -1,5 +1,9 @@
 # Changelog
 
+## 26.12.1.3 — 2026-12-18
+
+- Merge DATAflor DFDTMVISPOINT objects as standard 3D points and report the count per drawing.
+
 ## 26.12.1.2 — 2026-12-18
 
 - Bind imported layers to the output drawing’s material and plot style to prevent handle collisions during merge.

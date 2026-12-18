@@ -45,6 +45,8 @@ Mit `npm ci` installieren und mit `npm run dev` starten. `npm test` prüft unter
 
 Dateien gleichzeitig oder nacheinander hinzufügen. Das Auge neben jedem Dateinamen steuert die Sichtbarkeit in Plan und Karte. Im Converter wählt ein Klick auf den Dateinamen die Zeichnung zur Bearbeitung. Der Sammelexport berücksichtigt ihre jeweilige Objektauswahl.
 
+DATAflor-Objekte vom Typ `DFDTMVISPOINT` mit eindeutiger XYZ-Position werden beim Sammelexport zu normalen 3D-Punkten. Koordinatengleiche Punkte bleiben erhalten. Die grafische Höhenbeschriftung wird nicht übernommen.
+
 Unter „Sammelexport“ mindestens zwei Dateien anhaken, ein gemeinsames Ziel-CRS wählen und „DXFs zusammenführen“ starten. Die Auswahl ist unabhängig von der Sichtbarkeit. Lokale Zeichnungen zuerst über Passpunkte zuordnen. Dateien mit unterschiedlichen Höhenbezügen vorher abgleichen.
 
 Das Ergebnis ist eine R2018-Modellraum-DXF in Metern. Präfixe wie `D01$0$` trennen gleichnamige Layer der Quelldateien. Der JSON-Bericht ordnet Kennungen und Auslassungen den Dateien zu. Es findet keine dateiübergreifende Dublettensuche statt.
@@ -55,4 +57,4 @@ Bei 3D-Polylinien zeigt die Mausinfo zusätzlich die räumliche Gesamtlänge und
 
 ## Versionierung
 
-Die Version folgt dem Schema `JJ.MM.Hauptversion.Subversion` (aktuell `26.12.1.2`). Kleine Funktionen und Fehlerkorrekturen erhöhen die Subversion. Große Funktionen oder eine ausdrückliche Anweisung erhöhen die Hauptversion und setzen die Subversion auf 0. Ein Push allein ändert die Version nicht.
+Die Version folgt dem Schema `JJ.MM.Hauptversion.Subversion` (aktuell `26.12.1.3`). Kleine Funktionen und Fehlerkorrekturen erhöhen die Subversion. Große Funktionen oder eine ausdrückliche Anweisung erhöhen die Hauptversion und setzen die Subversion auf 0. Ein Push allein ändert die Version nicht.

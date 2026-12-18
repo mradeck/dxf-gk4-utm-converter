@@ -4,7 +4,7 @@
 
 „push“ (oder sinnverwandt, z. B. „git push“) bezeichnet den vollständigen Ablauf bis `main`:
 
-1. Die Version folgt dem Schema `JJ.MM.Hauptversion.Subversion` (aktuell `26.12.1.2`). Kleine Funktionen und Fehlerkorrekturen erhöhen die Subversion. Große Funktionen oder eine ausdrückliche Anweisung erhöhen die Hauptversion und setzen die Subversion auf 0. Ein Push allein ändert die Version nicht. Die Version steht in `package.json`, `package-lock.json`, `src/main.tsx` (`VERSION`), `public/engine.py` (`VERSION`), `public/THIRD-PARTY-NOTICES.txt`, `index.html` (`<title>`) und README (Abschnitt Versioning); Kopf-/Fußleiste, Fenstertitel und Mail-Betreff lesen `VERSION` aus `src/main.tsx`.
+1. Die Version folgt dem Schema `JJ.MM.Hauptversion.Subversion` (aktuell `26.12.1.3`). Kleine Funktionen und Fehlerkorrekturen erhöhen die Subversion. Große Funktionen oder eine ausdrückliche Anweisung erhöhen die Hauptversion und setzen die Subversion auf 0. Ein Push allein ändert die Version nicht. Die Version steht in `package.json`, `package-lock.json`, `src/main.tsx` (`VERSION`), `public/engine.py` (`VERSION`), `public/THIRD-PARTY-NOTICES.txt`, `index.html` (`<title>`) und README (Abschnitt Versioning); Kopf-/Fußleiste, Fenstertitel und Mail-Betreff lesen `VERSION` aus `src/main.tsx`.
 2. CHANGELOG um eine neue Sektion ergänzen, README (Funktionsbeschreibung) konsolidieren.
 3. Lokal prüfen: `npx tsc -b`, `.venv/bin/pytest tests -q`, `npm test` (der Pyodide-Laufzeittest braucht das jsDelivr-CDN).
 4. Commit, Push des Arbeitsbranches, Pull Request anlegen.
